@@ -1,0 +1,31 @@
+
+TASKS = 17
+
+AGENTS = 5
+
+MODELS = 5
+
+PARAMETERS = 2
+
+ACCURACY = [0.5,0.99]
+
+TIME = [1,2]
+
+ENERGY = [0.1,0.29]
+
+SOLVING_SKILL_BASELINE = 0.60
+
+BETA = 4
+
+ACC_RANDOM = 0.3
+
+
+TIME_RANDOM = 0.333
+
+
+
+
+
+
+
+
