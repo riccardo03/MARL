@@ -73,11 +73,11 @@ pyparsing==3.2.1
 python-dateutil==2.9.0.post0
 pytz==2025.1
 PyYAML==6.0.2
-ray==2.31.0
+ray==2.20.0
 referencing==0.36.2
 requests==2.32.3
 rich==14.0.0
-RL4CC @ git+ssh://git@github.com/FFede0/RL4CC.git@6256ac010eaada08ce6072315dd34c5ed5211938
+RL4CC @ git+https://github.com/FFede0/RL4CC.git@ef23febdefc49dc79db6841d4fee412c274f3a76
 rpds-py==0.23.1
 scikit-image==0.25.2
 scikit-learn==1.6.1
