@@ -1,0 +1,279 @@
+"""
+Q-learning for independent clusters with configurable knowledge sharing.
+
+`MultiClusterQ` reuses the VDN/QMIX machinery of RL4CC (per-agent
+Q-networks, replay buffer, epsilon schedule, target updates, RLlib policies)
+and exposes what the clusters share during learning through one option,
+``sharing``:
+
+  - "none":    independent Q-learning (IQL), the baseline: every cluster has
+               its own network and learns only from its own transitions;
+  - "params":  one Q-network shared by all clusters (parameter sharing);
+  - "buffer":  separate networks, each trained on the transitions of all
+               clusters (experience sharing);
+  - "average": separate networks whose weights are averaged every
+               ``average_interval`` iterations, over all clusters
+               (``average_topology="full"``, federated averaging) or with the
+               two adjacent clusters on a ring (``"ring"``, gossip);
+  - "mixer":   value decomposition, VDN or QMIX (``mixer``), trained on the
+               sum of the cluster rewards.
+
+Importing this module registers the algorithm name "MultiClusterQ" in RLlib
+and RL4CC.
+"""
+import copy
+
+import numpy as np
+from ray.rllib.algorithms.registry import ALGORITHMS, ALGORITHMS_CLASS_TO_NAME
+from ray.rllib.utils.framework import try_import_torch
+from RL4CC.algorithms.generators.vdn_qmix_config_generator import (
+    _VDNQMIXConfigGeneratorBase,
+)
+from RL4CC.algorithms.generators_factory import ACGfactory
+from RL4CC.algorithms.vdn_qmix import VDNQMIX, VDNQMIXConfig
+from RL4CC.log_and_report.rl4cc_logger import Logger
+from RL4CC.models.value_decomp_model import flatten_obs
+
+torch, nn = try_import_torch()
+
+ALGORITHM_NAME = "MultiClusterQ"
+SHARING_MODES = ("none", "params", "buffer", "average", "mixer")
+AVERAGE_TOPOLOGIES = ("full", "ring")
+
+
+class MultiClusterQConfig(VDNQMIXConfig):
+    def __init__(self, algo_class=None):
+        super().__init__(algo_class=algo_class or MultiClusterQ)
+        self.sharing = "none"
+        self.average_interval = 10
+        self.average_topology = "full"
+
+    def training(
+        self,
+        *,
+        sharing=None,
+        average_interval=None,
+        average_topology=None,
+        **kwargs,
+    ):
+        if sharing is not None:
+            self.sharing = sharing
+        if average_interval is not None:
+            self.average_interval = average_interval
+        if average_topology is not None:
+            self.average_topology = average_topology
+        return super().training(**kwargs)
+
+    def validate(self):
+        super().validate()
+        if self.sharing not in SHARING_MODES:
+            raise ValueError(
+                f"Unknown sharing '{self.sharing}', expected one of "
+                f"{SHARING_MODES}"
+            )
+        if self.average_topology not in AVERAGE_TOPOLOGIES:
+            raise ValueError(
+                f"Unknown average_topology '{self.average_topology}', "
+                f"expected one of {AVERAGE_TOPOLOGIES}"
+            )
+        # The parent class always builds a mixer; only the parameter-free
+        # VDN sum is allowed when the mixer is not used.
+        if self.sharing != "mixer" and self.mixer != "vdn":
+            raise ValueError(
+                f"mixer='{self.mixer}' requires sharing='mixer'"
+            )
+
+
+class MultiClusterQ(VDNQMIX):
+    """
+    Same training loop as VDN/QMIX (`VDNQMIX.training_step`). Overridden:
+    network construction ("params"), episode collection (per-cluster
+    rewards), the TD update of the non-mixer modes and weight averaging.
+    """
+
+    @classmethod
+    def get_default_config(cls):
+        return MultiClusterQConfig()
+
+    @property
+    def _uses_mixer(self) -> bool:
+        return self.config.sharing == "mixer"
+
+    # ------------------------------------------------------------------ #
+    # Networks
+    # ------------------------------------------------------------------ #
+    def _init_value_decomp_modules(self):
+        if self._vdn_initialized:
+            return
+        super()._init_value_decomp_modules()
+        if self.config.sharing == "params":
+            # Every cluster uses (and trains) the first agent's network.
+            self.q_nets = nn.ModuleList([self.q_nets[0]] * self._n_agents)
+            self.target_q_nets = copy.deepcopy(self.q_nets)
+            self._optimizer = torch.optim.Adam(
+                list(self.q_nets.parameters())
+                + list(self.mixer.parameters()),
+                lr=float(self.config.lr),
+            )
+            self._sync_weights_to_policies()
+
+    # ------------------------------------------------------------------ #
+    # Episode collection
+    # ------------------------------------------------------------------ #
+    def _stack_obs(self, obs_dict) -> np.ndarray:
+        return np.stack([
+            flatten_obs(obs_dict[agent], self._obs_space)
+            for agent in self._agents
+        ]).astype(np.float32)
+
+    def _run_episode(self, env, epsilon):
+        obs_dict, infos = env.reset()
+        done = False
+        returns = np.zeros(self._n_agents, dtype=np.float32)
+        steps = 0
+        while not done:
+            if self._uses_mixer:
+                state = self._global_state(env, obs_dict, infos)
+            action_dict = self._select_actions(obs_dict, epsilon)
+            next_obs, rewards, terminateds, truncateds, infos = env.step(
+                action_dict
+            )
+            done = bool(terminateds["__all__"] or truncateds["__all__"])
+            agent_rewards = np.array(
+                [rewards[agent] for agent in self._agents], dtype=np.float32
+            )
+            returns += agent_rewards
+            steps += 1
+
+            obs_n = self._stack_obs(obs_dict)
+            next_obs_n = (
+                np.zeros_like(obs_n) if done else self._stack_obs(next_obs)
+            )
+            actions = np.array(
+                [action_dict[agent] for agent in self._agents],
+                dtype=np.int64,
+            )
+            if self._uses_mixer:
+                # Same transition format as VDNQMIX, with the team reward
+                # defined on the learning side as the sum of cluster rewards.
+                next_state = (
+                    state.copy() if done
+                    else self._global_state(env, next_obs, infos)
+                )
+                self._buffer.push((
+                    obs_n,
+                    actions,
+                    np.float32(agent_rewards.sum()),
+                    next_obs_n,
+                    self._fit_state(state),
+                    self._fit_state(next_state),
+                    np.float32(done),
+                ))
+            else:
+                self._buffer.push(
+                    (obs_n, actions, agent_rewards, next_obs_n,
+                     np.float32(done))
+                )
+            obs_dict = next_obs
+        # Mean return per cluster: comparable across sharing modes.
+        return float(returns.mean()), steps
+
+    # ------------------------------------------------------------------ #
+    # Learning
+    # ------------------------------------------------------------------ #
+    def _train_step(self):
+        if self._uses_mixer:
+            return super()._train_step()
+
+        cfg = self.config
+        obs, actions, rewards, next_obs, dones = (
+            torch.as_tensor(x, device=self._device)
+            for x in self._buffer.sample(cfg.train_batch_size)
+        )
+        dones = dones.unsqueeze(1).expand_as(rewards)
+
+        def agent_batch(x, i):
+            # "buffer": every network sees the transitions of all clusters.
+            return x.flatten(0, 1) if cfg.sharing == "buffer" else x[:, i]
+
+        losses = []
+        for i, (net, target_net) in enumerate(
+            zip(self.q_nets, self.target_q_nets)
+        ):
+            o, a, r, next_o, d = (
+                agent_batch(x, i)
+                for x in (obs, actions, rewards, next_obs, dones)
+            )
+            q_taken = net(o).gather(1, a.unsqueeze(1)).squeeze(1)
+            with torch.no_grad():
+                target = (
+                    r + float(cfg.gamma) * (1.0 - d)
+                    * target_net(next_o).max(dim=1).values
+                )
+            losses.append(nn.functional.mse_loss(q_taken, target))
+
+        loss = torch.stack(losses).mean()
+        self._optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(
+            self.q_nets.parameters(), float(cfg.grad_clip)
+        )
+        self._optimizer.step()
+        return float(loss.item())
+
+    def training_step(self):
+        result = super().training_step()
+        cfg = self.config
+        if (
+            cfg.sharing == "average"
+            and self._train_iteration % int(cfg.average_interval) == 0
+        ):
+            self._average_weights()
+            self._sync_weights_to_policies()
+        return result
+
+    @torch.no_grad()
+    def _average_weights(self):
+        n = self._n_agents
+        if self.config.average_topology == "full":
+            # Federated averaging: every cluster gets the global mean.
+            groups = [range(n)] * n
+        else:
+            # Gossip on a ring: average with the two adjacent clusters.
+            groups = [sorted({(i - 1) % n, i, (i + 1) % n}) for i in range(n)]
+        states = [net.state_dict() for net in self.q_nets]
+        # Compute every average before loading, so that all clusters average
+        # the weights of the same round.
+        averaged = [
+            {
+                key: torch.stack([states[j][key] for j in group]).mean(dim=0)
+                for key in states[i]
+            }
+            for i, group in enumerate(groups)
+        ]
+        for net, state in zip(self.q_nets, averaged):
+            net.load_state_dict(state)
+
+
+class MultiClusterQConfigGenerator(_VDNQMIXConfigGeneratorBase):
+    """RL4CC config generator for the algorithm name ``MultiClusterQ``."""
+
+    default_mixer = "vdn"
+
+    def __init__(
+        self, logger: Logger = Logger(name="RL4CC-AlgoConfigGenerator")
+    ):
+        super().__init__(logger)
+        self.algo = ALGORITHM_NAME
+        self.generate_default_config()
+        self.save_algo_methods_dict()
+
+
+def _import_multi_cluster_q():
+    return MultiClusterQ, MultiClusterQ.get_default_config()
+
+
+# Same registration pattern used by RL4CC for VDN/QMIX.
+ALGORITHMS[ALGORITHM_NAME] = _import_multi_cluster_q
+ALGORITHMS_CLASS_TO_NAME[ALGORITHM_NAME] = ALGORITHM_NAME
+ACGfactory.register(ALGORITHM_NAME, MultiClusterQConfigGenerator)
