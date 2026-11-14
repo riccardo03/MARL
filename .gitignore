@@ -125,3 +125,6 @@ target/
 # IPython
 profile_default/
 ipython_config.pyRL4CC_old/
+
+# Run logs (run_all.sh)
+logs/

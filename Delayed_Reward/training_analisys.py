@@ -31,7 +31,7 @@ def analisys():
   #base_output_dir = os.path.join(script_dir, 'OUTPUT')
   #latest_experiment_path = get_latest_experiment_path(base_output_dir)
   project_root = os.getcwd()
-  base_output_dir = os.path.join(project_root, 'OUTPUT')
+  base_output_dir = os.path.join(project_root, 'OUTPUT', __package__)
   latest_experiment_path = get_latest_experiment_path(base_output_dir)
 
   if not latest_experiment_path:

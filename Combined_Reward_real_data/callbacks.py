@@ -547,3 +547,8 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
 
                 fcntl.flock(lock_file, fcntl.LOCK_UN)
     
+    def on_learn_on_batch(self, *, policy, train_batch, result, **kwargs):
+        # .item(): the tensor lives on the GPU and RLlib cannot convert it to numpy
+        result["sum_actions_in_train_batch"] = (
+            train_batch["actions"].sum().item()
+        )

@@ -17,7 +17,7 @@ def get_latest_experiment_path(base_dir: str) -> str:
 def analisys(smooth=50) :
 
   project_root = os.getcwd()
-  base_output_dir = os.path.join(project_root, 'OUTPUT')
+  base_output_dir = os.path.join(project_root, 'OUTPUT', __package__)
   latest_experiment_path = get_latest_experiment_path(base_output_dir)
 
   if not latest_experiment_path:
@@ -156,7 +156,7 @@ def analisys(smooth=50) :
 
 def acc_violation_evolution():
     project_root = os.getcwd()
-    base_output_dir = os.path.join(project_root, 'OUTPUT')
+    base_output_dir = os.path.join(project_root, 'OUTPUT', __package__)
     latest_experiment_path = get_latest_experiment_path(base_output_dir)
     #latest_experiment_path = './OUTPUT/PPO_AgentSelectionEnv_2025-12-08_13-43-39.707935'
     progress_file_path = os.path.join(latest_experiment_path, 'progress.csv')
@@ -215,7 +215,7 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
     fig1, ax1 = plt.subplots(figsize=(14, 7))
     fig2, ax2 = plt.subplots(figsize=(14, 7))
     fig3, ax3 = plt.subplots(figsize=(14, 7))
-    base_experiment_dir = os.path.join(os.getcwd(), 'OUTPUT')
+    base_experiment_dir = os.path.join(os.getcwd(), 'OUTPUT', __package__)
     multi_plots_dir = os.path.join(base_experiment_dir, 'multi_plots')
     os.makedirs(multi_plots_dir, exist_ok=True)
 

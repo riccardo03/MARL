@@ -121,7 +121,7 @@ exp_config = {
   "algorithm": "PPO",
   "env_config":env_config,
   "ray_config": ray_config,
-  "logdir": "OUTPUT",
+  "logdir": os.path.join("OUTPUT", __package__),
   "evaluation_interval": 1000, # -> after how many iteration the evaluation is performed
   "checkpoint_interval": 500, #-> after how many iterations an algorithm checkpoint should be saved
   "evaluation_config":{

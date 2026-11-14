@@ -1,3 +1,4 @@
+import os
 from RL4CC.experiments.train import TrainingExperiment
 from RL4CC.experiments.train_with_plots import TrainingExperimentWithPlots
 from RL4CC.experiments.tune import TuningExperiment
@@ -35,7 +36,7 @@ ray_config = {
     "num_gpus_per_learner_worker": 0,
     "num_cpus_per_learner_worker": 1,
     "_fake_gpus": False,
-    "local_gpu_idx": 1,
+    "local_gpu_idx": 0,
     "custom_resources_per_worker": {},
     "placement_strategy": "PACK"
   },
@@ -131,7 +132,7 @@ exp_config = {
   "algorithm": "PPO",
   "env_config":env_config_train,
   "ray_config": ray_config,
-  "logdir": "OUTPUT",
+  "logdir": os.path.join("OUTPUT", __package__),
   "evaluation_interval": 200, # -> after how many iteration the evaluation is performed
   "checkpoint_interval": 500, #-> after how many iterations an algorithm checkpoint should be saved
   "stopping_criteria": {
@@ -140,7 +141,7 @@ exp_config = {
 }
 
 use_action_branching=False
-RL4CC.models.import_model(use_action_branching)
+# RL4CC.models.import_model(use_action_branching)  # removed in the pinned RL4CC: models are registered on import
 exp = TrainingExperiment(exp_config = exp_config)
 results = exp.run()
 analisys()
