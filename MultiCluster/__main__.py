@@ -96,6 +96,11 @@ def main():
         "evaluation": {
             "evaluation_duration_per_worker": eval_episodes,
             "evaluation_duration_unit": "episodes",
+            # By default RLlib copies the latest evaluation into the result
+            # of every iteration (~200 KB each, written to result.json and
+            # TensorBoard): several GB per run. Evaluations are still saved
+            # by RL4CC in evaluations.json.
+            "always_attach_evaluation_results": False,
         },
         "reporting": {
             "keep_per_episode_custom_metrics": True,
