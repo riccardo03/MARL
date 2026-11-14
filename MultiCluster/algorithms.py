@@ -116,6 +116,14 @@ class MultiClusterQ(VDNQMIX):
                 lr=float(self.config.lr),
             )
             self._sync_weights_to_policies()
+        elif self.config.sharing == "average":
+            # Weight averaging assumes a common initialisation (as in
+            # federated averaging): averaging independently initialised
+            # networks would destroy what each of them learns.
+            for net in self.q_nets[1:]:
+                net.load_state_dict(self.q_nets[0].state_dict())
+            self.target_q_nets = copy.deepcopy(self.q_nets)
+            self._sync_weights_to_policies()
 
     # ------------------------------------------------------------------ #
     # Episode collection

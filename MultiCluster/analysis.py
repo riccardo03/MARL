@@ -1,0 +1,279 @@
+"""
+Compare the sharing modes of MultiClusterQ.
+
+Reads every run in OUTPUT/MultiCluster/<cluster_env>/ with the given number of
+clusters and writes to OUTPUT/MultiCluster/<cluster_env>/analysis/:
+  - training_curves.png:   training min-accuracy, violation rate and return
+                           per cluster vs episodes (mean +- std over seeds);
+  - evaluation_curves.png: greedy evaluation on the fixed test set, with the
+                           Pyomo reference;
+  - convergence.csv:       per mode, episodes needed by each agent to reach
+                           the target accuracy, and final evaluation results.
+
+Convergence target: ``--target-fraction`` of the final smoothed training
+min-accuracy of the "none" (IQL) baseline. An agent converges at the first
+episode where its own smoothed min-accuracy reaches the target.
+
+Usage (from the repository root):
+    python -m MultiCluster.analysis --cluster-env Combined_Reward --clusters 4
+"""
+import argparse
+import glob
+import json
+import os
+import re
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+# Fixed order: a mode keeps its color in every figure.
+MODES = [
+    "none", "params", "buffer", "average-full10", "average-ring10", "vdn",
+    "qmix",
+]
+LABELS = {
+    "none": "none (IQL)",
+    "params": "shared network",
+    "buffer": "shared buffer",
+    "average-full10": "average, federated",
+    "average-ring10": "average, gossip ring",
+    "vdn": "VDN mixer",
+    "qmix": "QMIX mixer",
+}
+# Categorical palette of the dataviz reference instance, light mode.
+COLORS = [
+    "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300",
+    "#6250d6",
+]
+TEXT = "#52514e"
+GRID = "#e4e3df"
+PYOMO_COLOR = "#0b0b0b"
+
+TRAIN_PREFIX = "custom_metrics/train_"
+RUN_PATTERN = re.compile(r"^(?P<mode>.+)_n(?P<clusters>\d+)_seed(?P<seed>\d+)$")
+
+
+def find_runs(root: str, clusters: int) -> dict:
+    """Map mode -> {seed: latest output directory of that run}."""
+    runs = {}
+    for run_dir in sorted(glob.glob(os.path.join(root, "*"))):
+        match = RUN_PATTERN.match(os.path.basename(run_dir))
+        if not match or int(match["clusters"]) != clusters:
+            continue
+        outputs = sorted(glob.glob(os.path.join(run_dir, "*", "progress.csv")))
+        if outputs:
+            runs.setdefault(match["mode"], {})[int(match["seed"])] = (
+                os.path.dirname(outputs[-1])
+            )
+    return runs
+
+
+def load_training(output_dir: str, smoothing: int) -> pd.DataFrame:
+    progress = pd.read_csv(output_dir + "/progress.csv")
+    columns = [c for c in progress.columns if c.startswith(TRAIN_PREFIX)]
+    curves = (
+        progress[columns]
+        .rename(columns=lambda c: c[len(TRAIN_PREFIX):])
+        # Full windows only: a few lucky early episodes must not count as
+        # convergence.
+        .rolling(smoothing, min_periods=smoothing)
+        .mean()
+    )
+    curves["episodes"] = progress["custom_metrics/episodes_total"]
+    curves["time_s"] = progress["time_total_s"]
+    return curves
+
+
+def load_evaluations(output_dir: str) -> pd.DataFrame:
+    """Evaluation results; empty if the run has not been evaluated yet."""
+    path = output_dir + "/evaluations.json"
+    if not os.path.exists(path):
+        return pd.DataFrame()
+    with open(path) as f:
+        evaluations = json.load(f)["evaluations"]
+    rows = []
+    for evaluation in evaluations:
+        metrics = evaluation["custom_metrics"]
+        rows.append({
+            "iteration": evaluation["after_training_iteration"],
+            "min_accuracy": np.mean(metrics["min_accuracy_mean"]),
+            "violation_rate": np.mean(metrics["violation_rate"]),
+            "pyomo_min_accuracy": np.mean(metrics["pyomo_min_accuracy_mean"]),
+            "pyomo_violation_rate": np.mean(metrics["pyomo_violation_rate"]),
+        })
+    return pd.DataFrame(rows)
+
+
+def seed_band(frames: list, x: str, y: str):
+    """Mean and std over seeds, on the common prefix of the runs."""
+    length = min(len(f) for f in frames)
+    values = np.stack([f[y].to_numpy()[:length] for f in frames])
+    return (
+        frames[0][x].to_numpy()[:length],
+        values.mean(axis=0),
+        values.std(axis=0),
+    )
+
+
+def style_axis(ax, title: str, xlabel: str):
+    ax.set_title(title, loc="left", fontsize=11, color="#0b0b0b")
+    ax.set_xlabel(xlabel, color=TEXT)
+    ax.grid(True, color=GRID, linewidth=0.8)
+    ax.tick_params(colors=TEXT)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(GRID)
+
+
+def plot_training(training: dict, out_path: str):
+    panels = [
+        ("min_accuracy_mean", "Min-accuracy per workflow (violation = 0)"),
+        ("violation_rate", "Violation rate"),
+        ("return_mean", "Return per cluster"),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6), constrained_layout=True)
+    for ax, (metric, title) in zip(axes, panels):
+        for mode, color in zip(MODES, COLORS):
+            if mode not in training:
+                continue
+            x, mean, std = seed_band(training[mode], "episodes", metric)
+            ax.plot(x, mean, color=color, linewidth=2, label=LABELS[mode])
+            ax.fill_between(x, mean - std, mean + std, color=color,
+                            alpha=0.15, linewidth=0)
+        style_axis(ax, title, "training episodes (per cluster)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside lower center",
+               ncol=len(labels), frameon=False, labelcolor=TEXT)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
+def plot_evaluation(evaluation: dict, episodes_per_iteration: float,
+                    out_path: str):
+    panels = [
+        ("min_accuracy", "pyomo_min_accuracy",
+         "Evaluation min-accuracy (test set)"),
+        ("violation_rate", "pyomo_violation_rate",
+         "Evaluation violation rate (test set)"),
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), constrained_layout=True)
+    for ax, (metric, pyomo_metric, title) in zip(axes, panels):
+        for mode, color in zip(MODES, COLORS):
+            if mode not in evaluation:
+                continue
+            x, mean, std = seed_band(evaluation[mode], "iteration", metric)
+            x = x * episodes_per_iteration
+            ax.plot(x, mean, color=color, linewidth=2, marker="o",
+                    markersize=4, label=LABELS[mode])
+            ax.fill_between(x, mean - std, mean + std, color=color,
+                            alpha=0.15, linewidth=0)
+        # The test set is the same for every mode: one Pyomo reference.
+        reference = next(iter(evaluation.values()))[0][pyomo_metric].mean()
+        ax.axhline(reference, color=PYOMO_COLOR, linewidth=1.2,
+                   linestyle="--", label="Pyomo (re-optimised)")
+        style_axis(ax, title, "training episodes (per cluster)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside lower center",
+               ncol=4, frameon=False, labelcolor=TEXT)
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
+def episodes_to_target(curves: pd.DataFrame, column: str, target: float):
+    reached = curves.index[curves[column] >= target]
+    if len(reached) == 0:
+        return np.nan, np.nan
+    first = reached[0]
+    return curves.loc[first, "episodes"], curves.loc[first, "time_s"]
+
+
+def convergence_table(training: dict, evaluation: dict, clusters: int,
+                      target_fraction: float) -> tuple:
+    baseline_final = np.mean([
+        curves["min_accuracy_mean"].iloc[-max(1, len(curves) // 20):].mean()
+        for curves in training["none"]
+    ])
+    target = target_fraction * baseline_final
+    rows = []
+    for mode in MODES:
+        if mode not in training:
+            continue
+        per_agent = [
+            episodes_to_target(curves, f"cluster_{k}_min_accuracy", target)
+            for curves in training[mode]
+            for k in range(clusters)
+        ]
+        episodes = np.array([e for e, _ in per_agent], dtype=float)
+        seconds = np.array([s for _, s in per_agent], dtype=float)
+        final = [frame.iloc[-1] for frame in evaluation.get(mode, [])]
+        if not final:  # not evaluated yet
+            final = [pd.Series({"min_accuracy": np.nan,
+                                "violation_rate": np.nan, "iteration": 0})]
+        rows.append({
+            "mode": mode,
+            "seeds": len(training[mode]),
+            "agents_converged": f"{np.isfinite(episodes).sum()}/{len(episodes)}",
+            "episodes_to_target_mean": np.nanmean(episodes),
+            "episodes_to_target_std": np.nanstd(episodes),
+            "time_to_target_s_mean": np.nanmean(seconds),
+            "final_eval_min_accuracy_mean": np.mean(
+                [f["min_accuracy"] for f in final]),
+            "final_eval_min_accuracy_std": np.std(
+                [f["min_accuracy"] for f in final]),
+            "final_eval_violation_rate_mean": np.mean(
+                [f["violation_rate"] for f in final]),
+            "final_eval_iteration": int(min(f["iteration"] for f in final)),
+        })
+    return pd.DataFrame(rows), target
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Compare MultiClusterQ modes")
+    parser.add_argument("--cluster-env", default="Combined_Reward")
+    parser.add_argument("--clusters", type=int, default=4)
+    parser.add_argument("--smoothing", type=int, default=100,
+                        help="rolling window on training curves (iterations)")
+    parser.add_argument("--target-fraction", type=float, default=0.95)
+    args = parser.parse_args()
+
+    root = os.path.join("OUTPUT", "MultiCluster", args.cluster_env)
+    runs = find_runs(root, args.clusters)
+    if "none" not in runs:
+        raise SystemExit(f"No 'none' (IQL) baseline run found in {root}")
+    training = {
+        mode: [load_training(d, args.smoothing) for d in seeds.values()]
+        for mode, seeds in runs.items()
+    }
+    evaluation = {}
+    for mode, seeds in runs.items():
+        frames = [load_evaluations(d) for d in seeds.values()]
+        frames = [frame for frame in frames if not frame.empty]
+        if frames:
+            evaluation[mode] = frames
+    progress = training["none"][0]
+    episodes_per_iteration = progress["episodes"].iloc[-1] / len(progress)
+
+    out_dir = os.path.join(root, "analysis")
+    os.makedirs(out_dir, exist_ok=True)
+    plot_training(training, os.path.join(out_dir, "training_curves.png"))
+    if evaluation:
+        plot_evaluation(evaluation, episodes_per_iteration,
+                        os.path.join(out_dir, "evaluation_curves.png"))
+    table, target = convergence_table(
+        training, evaluation, args.clusters, args.target_fraction
+    )
+    table.to_csv(os.path.join(out_dir, "convergence.csv"), index=False)
+
+    pd.set_option("display.width", 200)
+    print(f"Target min-accuracy: {target:.4f} "
+          f"({args.target_fraction:.0%} of the final IQL value)\n")
+    print(table.round(4).to_string(index=False))
+    print(f"\nFigures and table in {out_dir}")
+
+
+if __name__ == "__main__":
+    main()
