@@ -47,6 +47,13 @@ class MultiClusterQConfig(VDNQMIXConfig):
         self.sharing = "none"
         self.average_interval = 10
         self.average_topology = "full"
+        # Non-mixer modes only. double_q: Double DQN target (the online
+        # network picks the next action, the target network evaluates it).
+        # cluster_done: a cluster's last transition is terminal and the no-op
+        # steps after it are left out of the loss; otherwise every transition
+        # uses the episode-wide done flag.
+        self.double_q = False
+        self.cluster_done = False
 
     def training(
         self,
@@ -54,10 +61,16 @@ class MultiClusterQConfig(VDNQMIXConfig):
         sharing=None,
         average_interval=None,
         average_topology=None,
+        double_q=None,
+        cluster_done=None,
         **kwargs,
     ):
         if sharing is not None:
             self.sharing = sharing
+        if double_q is not None:
+            self.double_q = double_q
+        if cluster_done is not None:
+            self.cluster_done = cluster_done
         if average_interval is not None:
             self.average_interval = average_interval
         if average_topology is not None:
@@ -81,6 +94,11 @@ class MultiClusterQConfig(VDNQMIXConfig):
         if self.sharing != "mixer" and self.mixer != "vdn":
             raise ValueError(
                 f"mixer='{self.mixer}' requires sharing='mixer'"
+            )
+        if self.sharing == "mixer" and (self.double_q or self.cluster_done):
+            raise ValueError(
+                "double_q and cluster_done are not supported with "
+                "sharing='mixer'"
             )
 
 
@@ -106,6 +124,11 @@ class MultiClusterQ(VDNQMIX):
         if self._vdn_initialized:
             return
         super()._init_value_decomp_modules()
+        cfg = self.config
+        print(f"[MultiClusterQ] sharing={cfg.sharing} "
+              f"replay_buffer_capacity={cfg.replay_buffer_capacity} "
+              f"double_q={cfg.double_q} cluster_done={cfg.cluster_done}",
+              flush=True)
         if self.config.sharing == "params":
             # Every cluster uses (and trains) the first agent's network.
             self.q_nets = nn.ModuleList([self.q_nets[0]] * self._n_agents)
@@ -139,6 +162,7 @@ class MultiClusterQ(VDNQMIX):
         done = False
         returns = np.zeros(self._n_agents, dtype=np.float32)
         steps = 0
+        active = np.ones(self._n_agents, dtype=bool)
         while not done:
             if self._uses_mixer:
                 state = self._global_state(env, obs_dict, infos)
@@ -178,10 +202,24 @@ class MultiClusterQ(VDNQMIX):
                     np.float32(done),
                 ))
             else:
-                self._buffer.push(
-                    (obs_n, actions, agent_rewards, next_obs_n,
-                     np.float32(done))
-                )
+                if self.config.cluster_done:
+                    # A cluster's transition ends it when the cluster stops
+                    # being active; steps taken while it was already
+                    # inactive are no-ops and get no weight in the loss.
+                    still_active = np.array([
+                        bool(infos[agent].get("active", not done))
+                        for agent in self._agents
+                    ])
+                    dones = (active & ~still_active) | done
+                    weights = active
+                    active = active & still_active
+                else:
+                    dones = np.full(self._n_agents, done)
+                    weights = np.ones(self._n_agents, dtype=bool)
+                self._buffer.push((
+                    obs_n, actions, agent_rewards, next_obs_n,
+                    dones.astype(np.float32), weights.astype(np.float32),
+                ))
             obs_dict = next_obs
         # Mean return per cluster: comparable across sharing modes.
         return float(returns.mean()), steps
@@ -194,11 +232,10 @@ class MultiClusterQ(VDNQMIX):
             return super()._train_step()
 
         cfg = self.config
-        obs, actions, rewards, next_obs, dones = (
+        obs, actions, rewards, next_obs, dones, weights = (
             torch.as_tensor(x, device=self._device)
             for x in self._buffer.sample(cfg.train_batch_size)
         )
-        dones = dones.unsqueeze(1).expand_as(rewards)
 
         def agent_batch(x, i):
             # "buffer": every network sees the transitions of all clusters.
@@ -208,17 +245,29 @@ class MultiClusterQ(VDNQMIX):
         for i, (net, target_net) in enumerate(
             zip(self.q_nets, self.target_q_nets)
         ):
-            o, a, r, next_o, d = (
+            o, a, r, next_o, d, w = (
                 agent_batch(x, i)
-                for x in (obs, actions, rewards, next_obs, dones)
+                for x in (obs, actions, rewards, next_obs, dones, weights)
             )
             q_taken = net(o).gather(1, a.unsqueeze(1)).squeeze(1)
             with torch.no_grad():
-                target = (
-                    r + float(cfg.gamma) * (1.0 - d)
-                    * target_net(next_o).max(dim=1).values
+                next_q = target_net(next_o)
+                if cfg.double_q:
+                    best = net(next_o).argmax(dim=1, keepdim=True)
+                    next_v = next_q.gather(1, best).squeeze(1)
+                else:
+                    next_v = next_q.max(dim=1).values
+                target = r + float(cfg.gamma) * (1.0 - d) * next_v
+            if cfg.cluster_done:
+                # Weighted mean over the steps where the cluster was active;
+                # a batch made only of no-op steps contributes nothing.
+                losses.append(
+                    (w * (q_taken - target) ** 2).sum()
+                    / w.sum().clamp(min=1.0)
                 )
-            losses.append(nn.functional.mse_loss(q_taken, target))
+            else:
+                # Plain MSE, as in the earlier runs (bit-identical results).
+                losses.append(nn.functional.mse_loss(q_taken, target))
 
         loss = torch.stack(losses).mean()
         self._optimizer.zero_grad()

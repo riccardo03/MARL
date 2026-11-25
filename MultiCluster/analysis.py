@@ -7,6 +7,11 @@ clusters and writes to OUTPUT/MultiCluster/<cluster_env>/analysis/:
                            per cluster vs episodes (mean +- std over seeds);
   - evaluation_curves.png: greedy evaluation on the fixed test set, with the
                            Pyomo reference;
+  - *_ppo.png:             the same figures for MultiClusterPPO (separate vs
+                           shared critic), with IQL as a gray reference;
+  - *_params_variants.png: "params" vs its diagnostic variants (larger
+                           replay buffer, Double DQN, per-cluster terminal
+                           transitions), on the episodes all of them reached;
   - convergence.csv:       per mode, episodes needed by each agent to reach
                            the target accuracy, and final evaluation results.
 
@@ -29,11 +34,14 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-# Fixed order: a mode keeps its color in every figure.
-MODES = [
+# One figure per algorithm; fixed order: a mode keeps its color in every
+# figure of its algorithm.
+Q_MODES = [
     "none", "params", "buffer", "average-full10", "average-ring10", "vdn",
     "qmix",
 ]
+PPO_MODES = ["ppo-separate", "ppo-shared"]
+MODES = Q_MODES + PPO_MODES
 LABELS = {
     "none": "none (IQL)",
     "params": "shared network",
@@ -42,7 +50,15 @@ LABELS = {
     "average-ring10": "average, gossip ring",
     "vdn": "VDN mixer",
     "qmix": "QMIX mixer",
+    "ppo-separate": "PPO, separate critics",
+    "ppo-shared": "PPO, shared critic",
+    "params-buf400k": "shared network, 400k replay buffer",
+    "params-ddqn": "shared network, Double DQN",
+    "params-cdone": "shared network, per-cluster done",
 }
+# Diagnostic variants of "params" (run with --replay-capacity, --double-q,
+# --cluster-done); "params" itself is the first, reference series.
+VARIANT_MODES = ["params", "params-buf400k", "params-ddqn", "params-cdone"]
 # Categorical palette of the dataviz reference instance, light mode.
 COLORS = [
     "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300",
@@ -51,6 +67,15 @@ COLORS = [
 TEXT = "#52514e"
 GRID = "#e4e3df"
 PYOMO_COLOR = "#0b0b0b"
+REFERENCE_COLOR = "#8c8b86"  # baseline of another algorithm, not a series
+# (suffix of the output files, modes, reference mode drawn in gray)
+# (file suffix, modes, gray reference mode, cut every series to the episodes
+# reached by the shortest one).
+FIGURES = [
+    ("", Q_MODES, None, False),
+    ("_ppo", PPO_MODES, "none", False),
+    ("_params_variants", VARIANT_MODES, None, True),
+]
 
 TRAIN_PREFIX = "custom_metrics/train_"
 RUN_PATTERN = re.compile(r"^(?P<mode>.+)_n(?P<clusters>\d+)_seed(?P<seed>\d+)$")
@@ -87,7 +112,8 @@ def load_training(output_dir: str, smoothing: int) -> pd.DataFrame:
     return curves
 
 
-def load_evaluations(output_dir: str) -> pd.DataFrame:
+def load_evaluations(output_dir: str,
+                     episodes_per_iteration: float) -> pd.DataFrame:
     """Evaluation results; empty if the run has not been evaluated yet."""
     path = output_dir + "/evaluations.json"
     if not os.path.exists(path):
@@ -99,6 +125,12 @@ def load_evaluations(output_dir: str) -> pd.DataFrame:
         metrics = evaluation["custom_metrics"]
         rows.append({
             "iteration": evaluation["after_training_iteration"],
+            # The algorithms collect different numbers of episodes per
+            # iteration: compare them on training episodes.
+            "episodes": (
+                evaluation["after_training_iteration"]
+                * episodes_per_iteration
+            ),
             "min_accuracy": np.mean(metrics["min_accuracy_mean"]),
             "violation_rate": np.mean(metrics["violation_rate"]),
             "pyomo_min_accuracy": np.mean(metrics["pyomo_min_accuracy_mean"]),
@@ -129,7 +161,28 @@ def style_axis(ax, title: str, xlabel: str):
         ax.spines[side].set_color(GRID)
 
 
-def plot_training(training: dict, out_path: str):
+def plot_band(ax, frames: list, x: str, y: str, color: str, label: str,
+              **kwargs):
+    x, mean, std = seed_band(frames, x, y)
+    ax.plot(x, mean, color=color, linewidth=2, label=label, **kwargs)
+    ax.fill_between(x, mean - std, mean + std, color=color, alpha=0.15,
+                    linewidth=0)
+
+
+def series(modes: list, reference: str, available: dict):
+    """(mode, color, label, line style) of every mode with data."""
+    out = [
+        (mode, color, LABELS[mode], "-")
+        for mode, color in zip(modes, COLORS) if mode in available
+    ]
+    if reference in available:
+        out.append((reference, REFERENCE_COLOR,
+                    f"{LABELS[reference]} (reference)", ":"))
+    return out
+
+
+def plot_training(training: dict, modes: list, reference: str,
+                  out_path: str):
     panels = [
         ("min_accuracy_mean", "Min-accuracy per workflow (violation = 0)"),
         ("violation_rate", "Violation rate"),
@@ -137,13 +190,9 @@ def plot_training(training: dict, out_path: str):
     ]
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.6), constrained_layout=True)
     for ax, (metric, title) in zip(axes, panels):
-        for mode, color in zip(MODES, COLORS):
-            if mode not in training:
-                continue
-            x, mean, std = seed_band(training[mode], "episodes", metric)
-            ax.plot(x, mean, color=color, linewidth=2, label=LABELS[mode])
-            ax.fill_between(x, mean - std, mean + std, color=color,
-                            alpha=0.15, linewidth=0)
+        for mode, color, label, style in series(modes, reference, training):
+            plot_band(ax, training[mode], "episodes", metric, color, label,
+                      linestyle=style)
         style_axis(ax, title, "training episodes (per cluster)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside lower center",
@@ -152,7 +201,7 @@ def plot_training(training: dict, out_path: str):
     plt.close(fig)
 
 
-def plot_evaluation(evaluation: dict, episodes_per_iteration: float,
+def plot_evaluation(evaluation: dict, modes: list, reference: str,
                     out_path: str):
     panels = [
         ("min_accuracy", "pyomo_min_accuracy",
@@ -162,18 +211,12 @@ def plot_evaluation(evaluation: dict, episodes_per_iteration: float,
     ]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), constrained_layout=True)
     for ax, (metric, pyomo_metric, title) in zip(axes, panels):
-        for mode, color in zip(MODES, COLORS):
-            if mode not in evaluation:
-                continue
-            x, mean, std = seed_band(evaluation[mode], "iteration", metric)
-            x = x * episodes_per_iteration
-            ax.plot(x, mean, color=color, linewidth=2, marker="o",
-                    markersize=4, label=LABELS[mode])
-            ax.fill_between(x, mean - std, mean + std, color=color,
-                            alpha=0.15, linewidth=0)
+        for mode, color, label, style in series(modes, reference, evaluation):
+            plot_band(ax, evaluation[mode], "episodes", metric, color, label,
+                      linestyle=style, marker="o", markersize=4)
         # The test set is the same for every mode: one Pyomo reference.
-        reference = next(iter(evaluation.values()))[0][pyomo_metric].mean()
-        ax.axhline(reference, color=PYOMO_COLOR, linewidth=1.2,
+        pyomo = next(iter(evaluation.values()))[0][pyomo_metric].mean()
+        ax.axhline(pyomo, color=PYOMO_COLOR, linewidth=1.2,
                    linestyle="--", label="Pyomo (re-optimised)")
         style_axis(ax, title, "training episodes (per cluster)")
     handles, labels = axes[0].get_legend_handles_labels()
@@ -250,19 +293,41 @@ def main():
     }
     evaluation = {}
     for mode, seeds in runs.items():
-        frames = [load_evaluations(d) for d in seeds.values()]
+        frames = [
+            load_evaluations(d, curves["episodes"].iloc[-1] / len(curves))
+            for d, curves in zip(seeds.values(), training[mode])
+        ]
         frames = [frame for frame in frames if not frame.empty]
         if frames:
             evaluation[mode] = frames
-    progress = training["none"][0]
-    episodes_per_iteration = progress["episodes"].iloc[-1] / len(progress)
 
     out_dir = os.path.join(root, "analysis")
     os.makedirs(out_dir, exist_ok=True)
-    plot_training(training, os.path.join(out_dir, "training_curves.png"))
-    if evaluation:
-        plot_evaluation(evaluation, episodes_per_iteration,
-                        os.path.join(out_dir, "evaluation_curves.png"))
+    for suffix, modes, reference, same_range in FIGURES:
+        present = [mode for mode in modes if mode in training]
+        # A figure with only its first series (e.g. "params" without any
+        # variant) compares nothing.
+        if len(present) < (2 if same_range else 1):
+            continue
+        fig_training, fig_evaluation = training, evaluation
+        if same_range:
+            last = min(
+                curves["episodes"].iloc[-1]
+                for mode in present for curves in training[mode]
+            )
+            fig_training = {
+                mode: [c[c["episodes"] <= last] for c in training[mode]]
+                for mode in present
+            }
+            fig_evaluation = {
+                mode: [e[e["episodes"] <= last] for e in evaluation[mode]]
+                for mode in present if mode in evaluation
+            }
+        plot_training(fig_training, modes, reference, os.path.join(
+            out_dir, f"training_curves{suffix}.png"))
+        if any(mode in fig_evaluation for mode in modes):
+            plot_evaluation(fig_evaluation, modes, reference, os.path.join(
+                out_dir, f"evaluation_curves{suffix}.png"))
     table, target = convergence_table(
         training, evaluation, args.clusters, args.target_fraction
     )

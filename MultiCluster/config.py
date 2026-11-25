@@ -43,3 +43,20 @@ TRAINING_CONFIG = {
         "fcnet_activation": "relu",
     },
 }
+
+# MultiClusterPPO: shared by both critic modes. Same discount and networks as
+# MultiClusterQ; 16 episodes per iteration (4x MultiClusterQ) so that every
+# actor gets a few hundred on-policy steps per update.
+PPO_TRAINING_CONFIG = {
+    "lr": 3e-4,  # actors
+    "critic_lr": 1e-3,
+    "gamma": 0.975,
+    "lambda_": 0.95,
+    "clip_param": 0.2,
+    "entropy_coeff": 0.01,
+    "grad_clip": 0.5,
+    "episodes_per_iter": 16,
+    "batch_size": 64,  # minibatch per cluster (x n_clusters for the shared critic)
+    "num_train_batches": 10,  # epochs over each iteration's data
+    "model": TRAINING_CONFIG["model"],
+}
