@@ -47,13 +47,14 @@ class MultiClusterQConfig(VDNQMIXConfig):
         self.sharing = "none"
         self.average_interval = 10
         self.average_topology = "full"
-        # Non-mixer modes only. double_q: Double DQN target (the online
-        # network picks the next action, the target network evaluates it).
+        # Both options apply to every sharing mode, mixer included.
+        # double_q: Double DQN target (the online networks pick the next
+        # actions, the target networks evaluate them).
         # cluster_done: a cluster's last transition is terminal and the no-op
-        # steps after it are left out of the loss; otherwise every transition
-        # uses the episode-wide done flag.
+        # steps after it are left out of the loss (masked out of Q_tot with a
+        # mixer); otherwise every transition uses the episode-wide done flag.
         self.double_q = False
-        self.cluster_done = False
+        self.cluster_done = True
 
     def training(
         self,
@@ -95,18 +96,14 @@ class MultiClusterQConfig(VDNQMIXConfig):
             raise ValueError(
                 f"mixer='{self.mixer}' requires sharing='mixer'"
             )
-        if self.sharing == "mixer" and (self.double_q or self.cluster_done):
-            raise ValueError(
-                "double_q and cluster_done are not supported with "
-                "sharing='mixer'"
-            )
 
 
 class MultiClusterQ(VDNQMIX):
     """
     Same training loop as VDN/QMIX (`VDNQMIX.training_step`). Overridden:
     network construction ("params"), episode collection (per-cluster
-    rewards), the TD update of the non-mixer modes and weight averaging.
+    rewards, done flags and masks), the TD update of every mode (Double DQN
+    and per-cluster termination) and weight averaging.
     """
 
     @classmethod
@@ -185,9 +182,26 @@ class MultiClusterQ(VDNQMIX):
                 [action_dict[agent] for agent in self._agents],
                 dtype=np.int64,
             )
+            if self.config.cluster_done:
+                # A cluster's transition ends it when the cluster stops being
+                # active; steps taken while it was already inactive are
+                # no-ops and get no weight in the loss.
+                still_active = np.array([
+                    bool(infos[agent].get("active", not done))
+                    for agent in self._agents
+                ])
+                dones = (active & ~still_active) | done
+                weights = active.copy()
+                active = active & still_active
+            else:
+                dones = np.full(self._n_agents, done)
+                weights = np.ones(self._n_agents, dtype=bool)
+            dones = dones.astype(np.float32)
+            weights = weights.astype(np.float32)
             if self._uses_mixer:
-                # Same transition format as VDNQMIX, with the team reward
-                # defined on the learning side as the sum of cluster rewards.
+                # VDNQMIX transition format, with the team reward defined on
+                # the learning side as the sum of cluster rewards, plus the
+                # per-cluster done flags and masks.
                 next_state = (
                     state.copy() if done
                     else self._global_state(env, next_obs, infos)
@@ -200,25 +214,12 @@ class MultiClusterQ(VDNQMIX):
                     self._fit_state(state),
                     self._fit_state(next_state),
                     np.float32(done),
+                    dones,
+                    weights,
                 ))
             else:
-                if self.config.cluster_done:
-                    # A cluster's transition ends it when the cluster stops
-                    # being active; steps taken while it was already
-                    # inactive are no-ops and get no weight in the loss.
-                    still_active = np.array([
-                        bool(infos[agent].get("active", not done))
-                        for agent in self._agents
-                    ])
-                    dones = (active & ~still_active) | done
-                    weights = active
-                    active = active & still_active
-                else:
-                    dones = np.full(self._n_agents, done)
-                    weights = np.ones(self._n_agents, dtype=bool)
                 self._buffer.push((
-                    obs_n, actions, agent_rewards, next_obs_n,
-                    dones.astype(np.float32), weights.astype(np.float32),
+                    obs_n, actions, agent_rewards, next_obs_n, dones, weights,
                 ))
             obs_dict = next_obs
         # Mean return per cluster: comparable across sharing modes.
@@ -227,9 +228,24 @@ class MultiClusterQ(VDNQMIX):
     # ------------------------------------------------------------------ #
     # Learning
     # ------------------------------------------------------------------ #
+    def _next_values(self, net, target_net, next_obs):
+        """max_a Q_target(o', a), or the Double DQN value if double_q."""
+        next_q = target_net(next_obs)
+        if self.config.double_q:
+            best = net(next_obs).argmax(dim=1, keepdim=True)
+            return next_q.gather(1, best).squeeze(1)
+        return next_q.max(dim=1).values
+
+    def _optimize(self, loss, params):
+        self._optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(params, float(self.config.grad_clip))
+        self._optimizer.step()
+        return float(loss.item())
+
     def _train_step(self):
         if self._uses_mixer:
-            return super()._train_step()
+            return self._mixer_train_step()
 
         cfg = self.config
         obs, actions, rewards, next_obs, dones, weights = (
@@ -251,12 +267,7 @@ class MultiClusterQ(VDNQMIX):
             )
             q_taken = net(o).gather(1, a.unsqueeze(1)).squeeze(1)
             with torch.no_grad():
-                next_q = target_net(next_o)
-                if cfg.double_q:
-                    best = net(next_o).argmax(dim=1, keepdim=True)
-                    next_v = next_q.gather(1, best).squeeze(1)
-                else:
-                    next_v = next_q.max(dim=1).values
+                next_v = self._next_values(net, target_net, next_o)
                 target = r + float(cfg.gamma) * (1.0 - d) * next_v
             if cfg.cluster_done:
                 # Weighted mean over the steps where the cluster was active;
@@ -269,14 +280,47 @@ class MultiClusterQ(VDNQMIX):
                 # Plain MSE, as in the earlier runs (bit-identical results).
                 losses.append(nn.functional.mse_loss(q_taken, target))
 
-        loss = torch.stack(losses).mean()
-        self._optimizer.zero_grad()
-        loss.backward()
-        nn.utils.clip_grad_norm_(
-            self.q_nets.parameters(), float(cfg.grad_clip)
+        return self._optimize(
+            torch.stack(losses).mean(), self.q_nets.parameters()
         )
-        self._optimizer.step()
-        return float(loss.item())
+
+    def _mixer_train_step(self):
+        """
+        VDN/QMIX update. With both options off it computes the same loss as
+        `VDNQMIX._train_step`.
+        """
+        cfg = self.config
+        (obs, actions, rewards, next_obs, states, next_states, done,
+         dones, weights) = (
+            torch.as_tensor(x, device=self._device)
+            for x in self._buffer.sample(cfg.train_batch_size)
+        )
+        q_taken = torch.stack([
+            net(obs[:, i]).gather(1, actions[:, i:i + 1]).squeeze(1)
+            for i, net in enumerate(self.q_nets)
+        ], dim=1)
+        with torch.no_grad():
+            next_v = torch.stack([
+                self._next_values(net, target_net, next_obs[:, i])
+                for i, (net, target_net) in enumerate(
+                    zip(self.q_nets, self.target_q_nets)
+                )
+            ], dim=1)
+        if cfg.cluster_done:
+            # A cluster enters the mixer with Q = 0 at the steps where it
+            # was already inactive (no gradient, no max over no-op actions)
+            # and bootstraps from 0 after its own last transition. With VDN
+            # this sums only the active clusters' Q-values and targets.
+            q_taken = q_taken * weights
+            next_v = next_v * weights * (1.0 - dones)
+        q_tot = self.mixer(q_taken, states).reshape(-1)
+        with torch.no_grad():
+            next_q_tot = self.target_mixer(next_v, next_states).reshape(-1)
+            target = rewards + float(cfg.gamma) * (1.0 - done) * next_q_tot
+        return self._optimize(
+            nn.functional.mse_loss(q_tot, target),
+            list(self.q_nets.parameters()) + list(self.mixer.parameters()),
+        )
 
     def training_step(self):
         result = super().training_step()

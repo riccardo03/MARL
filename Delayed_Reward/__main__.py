@@ -1,8 +1,13 @@
-from RL4CC.experiments.train_with_plots import TrainingExperimentWithPlots
 from .generator import Generator
 from .training_analisys import analisys
 import RL4CC.models
 import os
+# Overridable from the environment (e.g. Colab): NUM_GPUS, NUM_ROLLOUT_WORKERS, MAX_ITERATIONS.
+NUM_GPUS = int(os.environ.get("NUM_GPUS", 0))
+NUM_ROLLOUT_WORKERS = int(os.environ.get("NUM_ROLLOUT_WORKERS", 4))
+from RL4CC.experiments.train_with_plots import TrainingExperimentWithPlots
+
+
 BASE_SEED = int(os.environ.get("RUN_SEED", 28))
 LSE_TAU = float(os.environ.get("LSE_TAU", 1.5))
 LSE_KAPPA = float(os.environ.get("LSE_KAPPA", 10))
@@ -11,7 +16,7 @@ print(f"[CONFIG] seed={BASE_SEED} tau={LSE_TAU} kappa={LSE_KAPPA} noise={NOISE}"
 ###### PPO  #####
 ray_config = {
   "resources": {
-    "num_gpus_master": 1,
+    "num_gpus_master": NUM_GPUS,
     "num_cpus_master": 1,
     "num_cpus_per_worker": 1,
     "num_gpus_per_worker": 0,
@@ -40,8 +45,8 @@ ray_config = {
     "compress_observations": False,
     "enable_tf1_exec_eagerly": False,
     "sampler_perf_stats_ema_coef":None,
-    "num_rollout_workers": 4,
-    "duration_per_worker": 700,
+    "num_rollout_workers": NUM_ROLLOUT_WORKERS,
+    "duration_per_worker": 2800 // NUM_ROLLOUT_WORKERS,
     "duration_unit": "timesteps",
     "sample_timeout_s": 600
   },
@@ -128,7 +133,7 @@ exp_config = {
     "explore":False
   },
   "stopping_criteria": {
-    "max_iterations": 1000
+    "max_iterations": int(os.environ.get("MAX_ITERATIONS", 1000))
   }
 }
 
@@ -136,6 +141,3 @@ exp_config = {
 exp = TrainingExperimentWithPlots(exp_config = exp_config)
 results = exp.run()
 analisys()
-
-
-

@@ -10,8 +10,8 @@ clusters and writes to OUTPUT/MultiCluster/<cluster_env>/analysis/:
   - *_ppo.png:             the same figures for MultiClusterPPO (separate vs
                            shared critic), with IQL as a gray reference;
   - *_params_variants.png: "params" vs its diagnostic variants (larger
-                           replay buffer, Double DQN, per-cluster terminal
-                           transitions), on the episodes all of them reached;
+                           replay buffer, Double DQN, episode-wide done
+                           flag), on the episodes all of them reached;
   - convergence.csv:       per mode, episodes needed by each agent to reach
                            the target accuracy, and final evaluation results.
 
@@ -54,11 +54,11 @@ LABELS = {
     "ppo-shared": "PPO, shared critic",
     "params-buf400k": "shared network, 400k replay buffer",
     "params-ddqn": "shared network, Double DQN",
-    "params-cdone": "shared network, per-cluster done",
+    "params-nocdone": "shared network, episode-wide done",
 }
 # Diagnostic variants of "params" (run with --replay-capacity, --double-q,
-# --cluster-done); "params" itself is the first, reference series.
-VARIANT_MODES = ["params", "params-buf400k", "params-ddqn", "params-cdone"]
+# --no-cluster-done); "params" itself is the first, reference series.
+VARIANT_MODES = ["params", "params-buf400k", "params-ddqn", "params-nocdone"]
 # Categorical palette of the dataviz reference instance, light mode.
 COLORS = [
     "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300",
@@ -140,14 +140,23 @@ def load_evaluations(output_dir: str,
 
 
 def seed_band(frames: list, x: str, y: str):
-    """Mean and std over seeds, on the common prefix of the runs."""
+    """Mean and sample std over seeds, on the common prefix of the runs."""
     length = min(len(f) for f in frames)
     values = np.stack([f[y].to_numpy()[:length] for f in frames])
-    return (
-        frames[0][x].to_numpy()[:length],
-        values.mean(axis=0),
-        values.std(axis=0),
+    mean = values.mean(axis=0)
+    # ddof=1: the seeds are a sample of all the possible ones. The sample std
+    # is undefined (NaN) with a single seed: no band in that case.
+    std = (
+        values.std(axis=0, ddof=1) if len(values) > 1 else np.zeros_like(mean)
     )
+    return frames[0][x].to_numpy()[:length], mean, std
+
+
+def sample_std(values) -> float:
+    """Sample std of the finite values; NaN if there are fewer than two."""
+    values = np.asarray(values, dtype=float)
+    values = values[np.isfinite(values)]
+    return np.std(values, ddof=1) if len(values) > 1 else np.nan
 
 
 def style_axis(ax, title: str, xlabel: str):
@@ -252,6 +261,11 @@ def convergence_table(training: dict, evaluation: dict, clusters: int,
         ]
         episodes = np.array([e for e, _ in per_agent], dtype=float)
         seconds = np.array([s for _, s in per_agent], dtype=float)
+        # The agents of one run are not independent: average them first, so
+        # that the std is over seeds. Agents that did not converge are skipped.
+        episodes_per_seed = pd.DataFrame(
+            episodes.reshape(-1, clusters)
+        ).mean(axis=1)
         final = [frame.iloc[-1] for frame in evaluation.get(mode, [])]
         if not final:  # not evaluated yet
             final = [pd.Series({"min_accuracy": np.nan,
@@ -261,11 +275,11 @@ def convergence_table(training: dict, evaluation: dict, clusters: int,
             "seeds": len(training[mode]),
             "agents_converged": f"{np.isfinite(episodes).sum()}/{len(episodes)}",
             "episodes_to_target_mean": np.nanmean(episodes),
-            "episodes_to_target_std": np.nanstd(episodes),
+            "episodes_to_target_std": sample_std(episodes_per_seed),
             "time_to_target_s_mean": np.nanmean(seconds),
             "final_eval_min_accuracy_mean": np.mean(
                 [f["min_accuracy"] for f in final]),
-            "final_eval_min_accuracy_std": np.std(
+            "final_eval_min_accuracy_std": sample_std(
                 [f["min_accuracy"] for f in final]),
             "final_eval_violation_rate_mean": np.mean(
                 [f["violation_rate"] for f in final]),

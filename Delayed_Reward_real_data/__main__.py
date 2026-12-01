@@ -8,6 +8,10 @@ from .training_analisys import analisys
 from .training_analisys import acc_violation_evolution
 from . import config
 import RL4CC.models
+import os
+# Overridable from the environment (e.g. Colab): NUM_GPUS, NUM_ROLLOUT_WORKERS, MAX_ITERATIONS.
+NUM_GPUS = int(os.environ.get("NUM_GPUS", 0))
+NUM_ROLLOUT_WORKERS = int(os.environ.get("NUM_ROLLOUT_WORKERS", 4))
 ###### PPO  #####
 data_gen = Generator()
 data = data_gen.generate_combinations()
@@ -28,7 +32,7 @@ env_config_train = {
 
 ray_config = {
   "resources": {
-    "num_gpus_master": 1,
+    "num_gpus_master": NUM_GPUS,
     "num_cpus_master": 4,
     "num_cpus_per_worker": 1,
     "num_gpus_per_worker": 0,
@@ -57,8 +61,8 @@ ray_config = {
     "compress_observations": False,
     "enable_tf1_exec_eagerly": False,
     "sampler_perf_stats_ema_coef":None,
-    "num_rollout_workers": 4,
-    "duration_per_worker": 500,
+    "num_rollout_workers": NUM_ROLLOUT_WORKERS,
+    "duration_per_worker": 2000 // NUM_ROLLOUT_WORKERS,
     "sample_timeout_s": 600
   },
   "training": {
@@ -136,7 +140,7 @@ exp_config = {
   "evaluation_interval": 200, # -> after how many iteration the evaluation is performed
   "checkpoint_interval": 500, #-> after how many iterations an algorithm checkpoint should be saved
   "stopping_criteria": {
-    "max_iterations": 4000
+    "max_iterations": int(os.environ.get("MAX_ITERATIONS", 4000))
   },
 }
 

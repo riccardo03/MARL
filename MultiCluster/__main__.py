@@ -54,10 +54,13 @@ def parse_args() -> argparse.Namespace:
                         help="replay buffer size in transitions (default: "
                              "TRAINING_CONFIG)")
     parser.add_argument("--double-q", action="store_true",
-                        help="Double DQN target (not with --sharing mixer)")
-    parser.add_argument("--cluster-done", action="store_true",
+                        help="Double DQN target (every sharing mode)")
+    parser.add_argument("--cluster-done", action=argparse.BooleanOptionalAction,
+                        default=True,
                         help="per-cluster terminal transitions, no-op steps "
-                             "left out of the loss (not with --sharing mixer)")
+                             "left out of the loss and, with a mixer, out of "
+                             "Q_tot (default); --no-cluster-done uses the "
+                             "episode-wide done flag")
     parser.add_argument("--cluster-env", choices=tuple(CLUSTER_ENVS),
                         default="Combined_Reward")
     parser.add_argument("--clusters", type=int, default=2)
@@ -83,8 +86,8 @@ def run_name(args: argparse.Namespace) -> str:
             sharing += f"-buf{args.replay_capacity // 1000}k"
         if args.double_q:
             sharing += "-ddqn"
-        if args.cluster_done:
-            sharing += "-cdone"
+        if not args.cluster_done:
+            sharing += "-nocdone"
     return f"{sharing}_n{args.clusters}_seed{args.seed}"
 
 

@@ -137,6 +137,12 @@ class AgentSelectionEnv(gym.Env):
         )
 
         spaces = {
+            "total_tasks": Box(
+                low=0,
+                high=self.max_tasks,
+                shape=(1,),
+                dtype=np.float32
+            ),
             "remaining_tasks": Box(
                 low=0,
                 high=self.max_tasks,
@@ -208,6 +214,7 @@ class AgentSelectionEnv(gym.Env):
     def observation(self) :
 
         obs = {
+            "total_tasks": np.array([self.tasks], dtype=np.float32),
             "remaining_tasks": np.array([self.remaining_tasks], dtype=np.float32),
             "time_remaining": np.array([self.time_remaining], dtype=np.float32),
             "energy_remaining": np.array([self.energy_remaining], dtype=np.float32),
