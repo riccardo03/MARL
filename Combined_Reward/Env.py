@@ -1,5 +1,6 @@
 from ray.rllib.env.env_context import EnvContext
 from .Pyomo_model import pyomo_solver as solver
+from Combined_Reward.Pyomo_model import reference_cache
 from gymnasium.spaces import Discrete, Box, Dict
 import gymnasium as gym
 import numpy as np
@@ -129,6 +130,11 @@ class AgentSelectionEnv(gym.Env):
         )
         self.noise_factor = env_config.get("noise_factor",0.0)
         self.pyomo_margin = env_config.get("pyomo_margin", 0.0)
+        # Pyomo reference at the end of evaluation episodes: off to skip
+        # it (e.g. hyperparameter search); cache_path: precomputed
+        # references of the fixed test problems (reference_cache.py).
+        self.pyomo_reference = env_config.get("pyomo_reference", True)
+        self.pyomo_cache_path = env_config.get("pyomo_cache_path", None)
         self.use_pyomo_in_state = env_config.get(
             "use_pyomo_in_state",
             True
@@ -467,15 +473,10 @@ class AgentSelectionEnv(gym.Env):
                 dtype=np.float32
             )
             if self.is_eval:
-                self.pyomo_solution = solver.solve_with_reopt(
-                    self.not_noised_data,
-                    self.noised_data
-                )
+                self.pyomo_solution = self.pyomo_reference_solution(0.0)
                 if self.pyomo_margin > 0:
-                    self.pyomo_margin_solution = solver.solve_with_reopt(
-                        self.not_noised_data,
-                        self.noised_data,
-                        margin=self.pyomo_margin
+                    self.pyomo_margin_solution = (
+                        self.pyomo_reference_solution(self.pyomo_margin)
                     )
         
         
@@ -724,6 +725,27 @@ class AgentSelectionEnv(gym.Env):
 
         self.data["time_usage"] = (
             self.noised_data["time_usage"]
+        )
+
+    def pyomo_reference_solution(self, margin: float):
+        """
+        Pyomo (SAIMPS) reference of the current problem: from the cache for
+        a fixed test problem whose inputs and solver are unchanged, solved
+        otherwise; None if the reference is disabled.
+        """
+        if not self.pyomo_reference:
+            return None
+        if self.test_problem is not None and self.pyomo_cache_path:
+            cached = reference_cache.lookup(
+                self.pyomo_cache_path, self.test_problem,
+                self.noise_factor, margin, solver
+            )
+            if cached is not None:
+                return copy.deepcopy(cached)
+        return solver.solve_with_reopt(
+            self.not_noised_data,
+            self.noised_data,
+            margin=margin
         )
 
     def apply_fixed_noise(self, noise_u):

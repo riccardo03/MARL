@@ -3,6 +3,13 @@ import os
 
 TEST_SET_PATH = os.path.abspath("test_sets_SML.pkl")
 TEST_SET_SIZE = 300
+# Hyperparameter search only (MultiCluster/tune.py): same sizes as the test
+# set, other problems (analysis/make_test_sets.py --seed 7), so that the
+# test set is never used to choose the hyperparameters.
+VALIDATION_SET_PATH = os.path.abspath("validation_sets_SML.pkl")
+# Pyomo references of the test problems (analysis/precompute_pyomo_cache.py);
+# problems missing from it are solved at evaluation time.
+PYOMO_CACHE_PATH = os.path.abspath("pyomo_cache_SML.pkl")
 
 # Cluster (AgentSelectionEnv) parameters: same values as Combined_Reward and
 # Delayed_Reward (the reward weights are ignored by Delayed_Reward).
@@ -21,6 +28,7 @@ CLUSTER_ENV_CONFIG = {
     # (no margin variant), to keep evaluations fast.
     "pyomo_margin": 0.0,
     "test_set_path": TEST_SET_PATH,
+    "pyomo_cache_path": PYOMO_CACHE_PATH,
     "max_tasks_obs": 25,
 }
 

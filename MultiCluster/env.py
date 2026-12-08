@@ -216,10 +216,18 @@ class MultiClusterEnv(BaseMultiAgentEnvironment):
                 np.mean([cluster.tasks for cluster in self.clusters])
             ),
         }
-        for k, agent in enumerate(self.agents):
+        for k, (agent, cluster) in enumerate(zip(self.agents, self.clusters)):
             summary[f"{agent}_return"] = float(self.returns[k])
             summary[f"{agent}_min_accuracy"] = float(min_accuracy[k])
             summary[f"{agent}_violation"] = float(violated[k])
+            # Workflow length and test problem of the cluster's episode, for
+            # the accuracy by workflow length and to match problems across
+            # runs (-1: a generated problem, not one of the test set).
+            summary[f"{agent}_num_tasks"] = float(cluster.tasks)
+            test_problem = getattr(cluster, "test_problem", None)
+            summary[f"{agent}_test_problem_id"] = float(
+                test_problem["id"] if test_problem is not None else -1
+            )
 
         # Pyomo reference (computed by the clusters at the end of evaluation
         # episodes): same accounting as the RL agent.
@@ -236,4 +244,7 @@ class MultiClusterEnv(BaseMultiAgentEnvironment):
             ])
             summary["pyomo_violation_rate"] = float(pyomo_violated.mean())
             summary["pyomo_min_accuracy_mean"] = float(pyomo_accuracy.mean())
+            for k, agent in enumerate(self.agents):
+                summary[f"{agent}_pyomo_min_accuracy"] = float(pyomo_accuracy[k])
+                summary[f"{agent}_pyomo_violation"] = float(pyomo_violated[k])
         return summary

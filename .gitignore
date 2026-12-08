@@ -4,6 +4,7 @@ __pycache__/
 
 OUTPUT/
 OUTPUT/*
+OUTPUT_TUNE/
 
 plots_a4a_branches_masked/
 plots_a4a_branches_masked/*

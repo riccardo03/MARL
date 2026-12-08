@@ -14,10 +14,12 @@ Usage (from the repository root):
 Output: OUTPUT/MultiCluster/<cluster_env>/<run name>/
 """
 import argparse
+import json
 import os
 import random
 
 import numpy as np
+import ray
 import torch
 from RL4CC.experiments.train import TrainingExperiment
 
@@ -29,6 +31,7 @@ from .config import (
     PPO_TRAINING_CONFIG,
     TEST_SET_SIZE,
     TRAINING_CONFIG,
+    VALIDATION_SET_PATH,
 )
 from .env import CLUSTER_ENVS
 from .ppo import CRITIC_MODES, PPO_ALGORITHM_NAME
@@ -70,7 +73,62 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--eval-episodes", type=int, default=None,
                         help="default: one pass over the test set")
     parser.add_argument("--checkpoint-interval", type=int, default=500)
+    parser.add_argument("--episodes", type=int, default=None,
+                        help="training budget in episodes: overrides "
+                             "--iterations (iterations = episodes / "
+                             "episodes_per_iter of the algorithm)")
+    parser.add_argument("--eval-every-episodes", type=int, default=None,
+                        help="with --episodes: overrides --eval-interval")
+    parser.add_argument("--checkpoint-every-episodes", type=int, default=None,
+                        help="with --episodes: overrides "
+                             "--checkpoint-interval")
+    parser.add_argument("--hparams", default=None,
+                        help="training-config overrides, as a JSON object or "
+                             "the path of a JSON file (MultiCluster/tune.py)")
+    parser.add_argument("--best-hparams", default=None,
+                        help="JSON file {cluster_env: {mode: hparams}} "
+                             "written by MultiCluster/tune.py: the entry of "
+                             "this run's mode is applied as --hparams")
+    parser.add_argument("--eval-set", choices=("test", "validation"),
+                        default="test",
+                        help="validation: problems used for hyperparameter "
+                             "search, never the test set")
+    parser.add_argument("--no-pyomo", action="store_true",
+                        help="skip the Pyomo reference at evaluation")
+    parser.add_argument("--output-root", default="OUTPUT")
+    parser.add_argument("--run-name", default=None,
+                        help="default: derived from the options")
     return parser.parse_args()
+
+
+def mode_key(args: argparse.Namespace) -> str:
+    """Name of the sharing mode, without its tunable options."""
+    if args.algorithm == "ppo":
+        return f"ppo-{args.critic}"
+    if args.sharing == "mixer":
+        return args.mixer
+    if args.sharing == "average":
+        return f"average-{args.average_topology}"
+    return args.sharing
+
+
+def load_hparams(args: argparse.Namespace) -> dict:
+    hparams = {}
+    if args.best_hparams:
+        with open(args.best_hparams) as f:
+            best = json.load(f)
+        entry = best.get(args.cluster_env, {}).get(mode_key(args))
+        if entry is None:
+            raise KeyError(f"no hyperparameters for {args.cluster_env}/"
+                           f"{mode_key(args)} in {args.best_hparams}")
+        hparams.update(entry)
+    if args.hparams:
+        if os.path.exists(args.hparams):
+            with open(args.hparams) as f:
+                hparams.update(json.load(f))
+        else:
+            hparams.update(json.loads(args.hparams))
+    return hparams
 
 
 def run_name(args: argparse.Namespace) -> str:
@@ -88,11 +146,16 @@ def run_name(args: argparse.Namespace) -> str:
             sharing += "-ddqn"
         if not args.cluster_done:
             sharing += "-nocdone"
+    if args.hparams or args.best_hparams:
+        sharing += "-tuned"
     return f"{sharing}_n{args.clusters}_seed{args.seed}"
 
 
 def main():
     args = parse_args()
+    hparams = load_hparams(args)
+    if "average_interval" in hparams:
+        args.average_interval = int(hparams["average_interval"])
     # Training runs in this process (no rollout workers): seeding here makes
     # network initialisation, exploration and minibatch sampling depend on
     # --seed, not only the environment data.
@@ -116,6 +179,10 @@ def main():
         "seed": args.seed,
         **CLUSTER_ENV_CONFIG,
     }
+    if args.eval_set == "validation":
+        env_config["test_set_path"] = VALIDATION_SET_PATH
+    if args.no_pyomo:
+        env_config["pyomo_reference"] = False
 
     if args.algorithm == "ppo":
         algorithm = PPO_ALGORITHM_NAME
@@ -133,6 +200,24 @@ def main():
         }
         if args.replay_capacity is not None:
             training_config["replay_buffer_capacity"] = args.replay_capacity
+    # Tuned hyperparameters (the network options are merged into "model").
+    hparams = dict(hparams)
+    model = {**training_config["model"], **hparams.pop("model", {})}
+    training_config.update(hparams)
+    training_config["model"] = model
+    if hparams:
+        print(f"[MultiCluster] hyperparameters: {json.dumps(hparams)}",
+              flush=True)
+
+    if args.episodes is not None:
+        per_iter = int(training_config["episodes_per_iter"])
+        args.iterations = max(1, args.episodes // per_iter)
+        if args.eval_every_episodes:
+            args.eval_interval = max(1, args.eval_every_episodes // per_iter)
+        if args.checkpoint_every_episodes:
+            args.checkpoint_interval = max(
+                1, args.checkpoint_every_episodes // per_iter
+            )
 
     ray_config = {
         "resources": {
@@ -170,12 +255,19 @@ def main():
         "env_config": env_config,
         "ray_config": ray_config,
         "logdir": os.path.join(
-            "OUTPUT", __package__, args.cluster_env, run_name(args)
+            args.output_root, __package__, args.cluster_env,
+            args.run_name or run_name(args)
         ),
         "evaluation_interval": args.eval_interval,
         "checkpoint_interval": args.checkpoint_interval,
         "stopping_criteria": {"max_iterations": args.iterations},
     }
+    # One local Ray instance per run, and many runs share the machine: left
+    # to RLlib, ray.init() reserves every core and pre-starts one idle worker
+    # process per core (48 per run). Training and evaluation run in this
+    # process (no rollout or evaluation workers), so 2 CPUs are enough.
+    if not ray.is_initialized():
+        ray.init(num_cpus=2, include_dashboard=False)
     TrainingExperiment(exp_config=exp_config).run()
 
 

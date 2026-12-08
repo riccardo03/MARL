@@ -19,8 +19,15 @@ Convergence target: ``--target-fraction`` of the final smoothed training
 min-accuracy of the "none" (IQL) baseline. An agent converges at the first
 episode where its own smoothed min-accuracy reaches the target.
 
+Runs with a tag in their name (e.g. ``none-tuned_n4_seed28``, written by
+OUTPUT_TUNE/final_training.sh) are read only with ``--tag tuned``; their
+figures go to ``analysis_tuned/``. The "average" modes may use any interval
+(average-full10, average-ring5, ...): one series per topology.
+
 Usage (from the repository root):
     python -m MultiCluster.analysis --cluster-env Combined_Reward --clusters 4
+    python -m MultiCluster.analysis --cluster-env Delayed_Reward --tag tuned \
+        --clusters 4 8
 """
 import argparse
 import glob
@@ -37,8 +44,7 @@ import pandas as pd  # noqa: E402
 # One figure per algorithm; fixed order: a mode keeps its color in every
 # figure of its algorithm.
 Q_MODES = [
-    "none", "params", "buffer", "average-full10", "average-ring10", "vdn",
-    "qmix",
+    "none", "params", "buffer", "average-full", "average-ring", "vdn", "qmix",
 ]
 PPO_MODES = ["ppo-separate", "ppo-shared"]
 MODES = Q_MODES + PPO_MODES
@@ -46,8 +52,8 @@ LABELS = {
     "none": "none (IQL)",
     "params": "shared network",
     "buffer": "shared buffer",
-    "average-full10": "average, federated",
-    "average-ring10": "average, gossip ring",
+    "average-full": "average, federated",
+    "average-ring": "average, gossip ring",
     "vdn": "VDN mixer",
     "qmix": "QMIX mixer",
     "ppo-separate": "PPO, separate critics",
@@ -79,18 +85,41 @@ FIGURES = [
 
 TRAIN_PREFIX = "custom_metrics/train_"
 RUN_PATTERN = re.compile(r"^(?P<mode>.+)_n(?P<clusters>\d+)_seed(?P<seed>\d+)$")
+# average-<topology><interval>: one series per topology.
+AVERAGE_PATTERN = re.compile(r"^(?P<key>average-(?:full|ring))(?P<interval>\d+)$")
+KNOWN_TAGS = ("tuned",)
+# Series key -> (run name, number of clusters), filled by find_runs.
+RUN_INFO = {}
 
 
-def find_runs(root: str, clusters: int) -> dict:
-    """Map mode -> {seed: latest output directory of that run}."""
+def find_runs(root: str, clusters: set, tag: str = None) -> dict:
+    """
+    Map series key -> {seed: latest output directory of that run}. With a
+    tag, only the runs named <mode>-<tag>_n..., without it only untagged runs.
+    """
     runs = {}
     for run_dir in sorted(glob.glob(os.path.join(root, "*"))):
         match = RUN_PATTERN.match(os.path.basename(run_dir))
-        if not match or int(match["clusters"]) != clusters:
+        if not match or int(match["clusters"]) not in clusters:
             continue
+        name, n = match["mode"], int(match["clusters"])
+        if tag:
+            if not name.endswith(f"-{tag}"):
+                continue
+            name = name[:-len(tag) - 1]
+        elif any(name.endswith(f"-{t}") for t in KNOWN_TAGS):
+            continue
+        average = AVERAGE_PATTERN.match(name)
+        key = average["key"] if average else name
+        if RUN_INFO.get(key, (name, n)) != (name, n):
+            raise SystemExit(
+                f"Two runs for one series: {RUN_INFO[key]} and {(name, n)}; "
+                f"pass a single --clusters value"
+            )
+        RUN_INFO[key] = (name, n)
         outputs = sorted(glob.glob(os.path.join(run_dir, "*", "progress.csv")))
         if outputs:
-            runs.setdefault(match["mode"], {})[int(match["seed"])] = (
+            runs.setdefault(key, {})[int(match["seed"])] = (
                 os.path.dirname(outputs[-1])
             )
     return runs
@@ -178,15 +207,29 @@ def plot_band(ax, frames: list, x: str, y: str, color: str, label: str,
                     linewidth=0)
 
 
+def label(mode: str) -> str:
+    """Legend label; the averaging interval and an unusual cluster count are
+    shown, since they differ between runs."""
+    name, n = RUN_INFO.get(mode, (mode, None))
+    details = []
+    average = AVERAGE_PATTERN.match(name)
+    if average:
+        details.append(f"interval {average['interval']}")
+    usual = RUN_INFO.get("none", (None, n))[1]
+    if n is not None and n != usual:
+        details.append(f"{n} clusters")
+    return LABELS[mode] + (f" ({', '.join(details)})" if details else "")
+
+
 def series(modes: list, reference: str, available: dict):
     """(mode, color, label, line style) of every mode with data."""
     out = [
-        (mode, color, LABELS[mode], "-")
+        (mode, color, label(mode), "-")
         for mode, color in zip(modes, COLORS) if mode in available
     ]
     if reference in available:
         out.append((reference, REFERENCE_COLOR,
-                    f"{LABELS[reference]} (reference)", ":"))
+                    f"{label(reference)} (reference)", ":"))
     return out
 
 
@@ -223,8 +266,11 @@ def plot_evaluation(evaluation: dict, modes: list, reference: str,
         for mode, color, label, style in series(modes, reference, evaluation):
             plot_band(ax, evaluation[mode], "episodes", metric, color, label,
                       linestyle=style, marker="o", markersize=4)
-        # The test set is the same for every mode: one Pyomo reference.
-        pyomo = next(iter(evaluation.values()))[0][pyomo_metric].mean()
+        # The test set is the same for every mode: one Pyomo reference, from
+        # the baseline when present (a different number of clusters samples
+        # slightly different problems).
+        ref = evaluation.get("none") or next(iter(evaluation.values()))
+        pyomo = ref[0][pyomo_metric].mean()
         ax.axhline(pyomo, color=PYOMO_COLOR, linewidth=1.2,
                    linestyle="--", label="Pyomo (re-optimised)")
         style_axis(ax, title, "training episodes (per cluster)")
@@ -243,7 +289,7 @@ def episodes_to_target(curves: pd.DataFrame, column: str, target: float):
     return curves.loc[first, "episodes"], curves.loc[first, "time_s"]
 
 
-def convergence_table(training: dict, evaluation: dict, clusters: int,
+def convergence_table(training: dict, evaluation: dict,
                       target_fraction: float) -> tuple:
     baseline_final = np.mean([
         curves["min_accuracy_mean"].iloc[-max(1, len(curves) // 20):].mean()
@@ -254,6 +300,7 @@ def convergence_table(training: dict, evaluation: dict, clusters: int,
     for mode in MODES:
         if mode not in training:
             continue
+        clusters = RUN_INFO[mode][1]
         per_agent = [
             episodes_to_target(curves, f"cluster_{k}_min_accuracy", target)
             for curves in training[mode]
@@ -271,7 +318,8 @@ def convergence_table(training: dict, evaluation: dict, clusters: int,
             final = [pd.Series({"min_accuracy": np.nan,
                                 "violation_rate": np.nan, "iteration": 0})]
         rows.append({
-            "mode": mode,
+            "mode": RUN_INFO[mode][0],
+            "clusters": clusters,
             "seeds": len(training[mode]),
             "agents_converged": f"{np.isfinite(episodes).sum()}/{len(episodes)}",
             "episodes_to_target_mean": np.nanmean(episodes),
@@ -291,14 +339,18 @@ def convergence_table(training: dict, evaluation: dict, clusters: int,
 def main():
     parser = argparse.ArgumentParser(description="Compare MultiClusterQ modes")
     parser.add_argument("--cluster-env", default="Combined_Reward")
-    parser.add_argument("--clusters", type=int, default=4)
+    parser.add_argument("--clusters", type=int, nargs="+", default=[4],
+                        help="cluster counts to read (e.g. 4 8 when the gossip "
+                             "ring ran with 8 clusters)")
+    parser.add_argument("--tag", default=None, choices=KNOWN_TAGS,
+                        help="read only the runs with this tag (e.g. tuned)")
     parser.add_argument("--smoothing", type=int, default=100,
                         help="rolling window on training curves (iterations)")
     parser.add_argument("--target-fraction", type=float, default=0.95)
     args = parser.parse_args()
 
     root = os.path.join("OUTPUT", "MultiCluster", args.cluster_env)
-    runs = find_runs(root, args.clusters)
+    runs = find_runs(root, set(args.clusters), args.tag)
     if "none" not in runs:
         raise SystemExit(f"No 'none' (IQL) baseline run found in {root}")
     training = {
@@ -315,7 +367,9 @@ def main():
         if frames:
             evaluation[mode] = frames
 
-    out_dir = os.path.join(root, "analysis")
+    out_dir = os.path.join(
+        root, f"analysis_{args.tag}" if args.tag else "analysis"
+    )
     os.makedirs(out_dir, exist_ok=True)
     for suffix, modes, reference, same_range in FIGURES:
         present = [mode for mode in modes if mode in training]
@@ -343,7 +397,7 @@ def main():
             plot_evaluation(fig_evaluation, modes, reference, os.path.join(
                 out_dir, f"evaluation_curves{suffix}.png"))
     table, target = convergence_table(
-        training, evaluation, args.clusters, args.target_fraction
+        training, evaluation, args.target_fraction
     )
     table.to_csv(os.path.join(out_dir, "convergence.csv"), index=False)
 

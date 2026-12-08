@@ -3,7 +3,10 @@ Test S: 100 problems with 1-9 tasks; Test M: 10-17 tasks; Test L: 18-25 tasks.
 Each problem stores the expected costs (problem_data, max_tasks stays 17) and
 one noise draw u in [-1, 1] per (combination, task): real = expected * (1 + noise * u).
 Usage, from the repo root: python analysis/make_test_sets.py -> test_sets_SML.pkl
+Validation set for hyperparameter search (same sizes, other problems):
+    python analysis/make_test_sets.py --seed 7 --out validation_sets_SML.pkl
 """
+import argparse
 import os
 import pickle
 import random
@@ -22,9 +25,13 @@ SEED = 2026  # fixed: never change it, or the test problems change
 
 
 def main():
-    generator = Generator(seed=SEED)
-    size_rng = random.Random(SEED + 1)
-    noise_rng = np.random.default_rng(SEED + 2)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--out", default="test_sets_SML.pkl")
+    args = parser.parse_args()
+    generator = Generator(seed=args.seed)
+    size_rng = random.Random(args.seed + 1)
+    noise_rng = np.random.default_rng(args.seed + 2)
     problems = []
     for set_name, (low, high) in SETS.items():
         for _ in range(N_PER_SET):
@@ -37,7 +44,7 @@ def main():
             problems.append({"id": len(problems), "set": set_name,
                              "num_tasks": num_tasks, "problem_data": data,
                              "noise_u": noise_u})
-    out = os.path.join(ROOT, "test_sets_SML.pkl")
+    out = os.path.join(ROOT, args.out)
     with open(out, "wb") as f:
         pickle.dump(problems, f)
     print(f"Saved {len(problems)} problems to {out}")
