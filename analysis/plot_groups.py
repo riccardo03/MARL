@@ -9,10 +9,9 @@ Groups:
   ppo                  PPO with shared critic, PPO with separate critics
   sharing              params, buffer, average-full, average-ring (8 clusters)
 
-Every curve stops at 50 000 training episodes: the Q modes were trained for
-50 000, PPO for 100 000 (its later evaluations are left out). The y scale is
-the same for all groups of one environment and metric, and fitted to that
-environment's curves, bands and Pyomo line.
+The x axis covers the whole training: 50 000 episodes for the Q modes,
+100 000 for PPO. The y scale is the same for all groups of one environment
+and metric, and fitted to that environment's curves, bands and Pyomo line.
 
 Line: mean over the 10 seeds (28-37); band: +-1 standard deviation across
 seeds (n-1); gray line: Pyomo on the same test problems. x = training
@@ -40,7 +39,6 @@ RUNS = os.path.join(ROOT, "OUTPUT", "MultiCluster")
 OUT = os.path.join(RUNS, "plots", "groups")
 HPARAMS = json.load(open(os.path.join(ROOT, "OUTPUT_TUNE", "best_hparams.json")))
 SEEDS = range(28, 38)
-MAX_EPISODES = 50_000
 ENVS = {"Combined_Reward": "Combined reward", "Delayed_Reward": "Delayed reward"}
 
 # Run folder prefix where it is not "<mode>-tuned_n4" (the average modes were
@@ -64,6 +62,8 @@ GROUPS = {
     "sharing": ("Parameter, buffer and model sharing",
                 ["params", "buffer", "average-full", "average-ring"]),
 }
+# Training length of each group (episodes): x axis range.
+EPISODES = {"value_decomposition": 50_000, "ppo": 100_000, "sharing": 50_000}
 # metric: (custom metric, Pyomo metric, y label, scale, unit, tick step)
 METRICS = {
     "accuracy": ("min_accuracy_mean", "pyomo_min_accuracy_mean",
@@ -82,8 +82,7 @@ def episodes_per_iter(env, mode):
 
 @functools.lru_cache(maxsize=None)
 def load(env, mode, metric):
-    """(episodes, values[seed, eval]) up to MAX_EPISODES, scaled, and the
-    Pyomo reference."""
+    """(episodes, values[seed, eval]) scaled, and the Pyomo reference."""
     key, pyomo_key, _, scale, _, _ = METRICS[metric]
     prefix = RUN.get(env, {}).get(mode, f"{mode}-tuned_n4")
     curves, pyomo, episodes = [], [], None
@@ -97,9 +96,7 @@ def load(env, mode, metric):
             * episodes_per_iter(env, mode)
         curves.append([np.mean(e["custom_metrics"][key]) for e in evals])
         pyomo += [np.mean(e["custom_metrics"][pyomo_key]) for e in evals]
-    keep = episodes <= MAX_EPISODES
-    return (episodes[keep], np.array(curves)[:, keep] * scale,
-            float(np.mean(pyomo)) * scale)
+    return episodes, np.array(curves) * scale, float(np.mean(pyomo)) * scale
 
 
 def stats(env, mode, metric):
@@ -153,7 +150,7 @@ def plot(group, env, metric):
         ends.append([mean[-1], mean[-1], LABEL[mode], color, xk[-1]])
     pyomo = float(np.mean(pyomo_all))
     span = ylim[1] - ylim[0]
-    xmax = MAX_EPISODES / 1000
+    xmax = EPISODES[group] / 1000
     ax.axhline(pyomo, color=REF, linewidth=1, zorder=1,
                label=f"Pyomo {pyomo:.{decimals}f}{unit}")
     # Direct labels right of the line ends, spread apart and kept inside the
@@ -180,7 +177,7 @@ def plot(group, env, metric):
     ax.set_xlabel("Training episodes (thousands)", color=TEXT2)
     ax.set_ylabel(ylabel, color=TEXT2)
     ax.set_xlim(0, xmax * 1.25)  # room for the direct labels
-    ax.set_xticks(range(0, int(xmax) + 1, 10))
+    ax.set_xticks(range(0, int(xmax) + 1, 10 if xmax <= 50 else 20))
     ax.set_ylim(*ylim)
     ax.grid(axis="y", color=GRID, linewidth=1)
     ax.set_axisbelow(True)
