@@ -39,7 +39,7 @@ from .ppo import CRITIC_MODES, PPO_ALGORITHM_NAME
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Multi-cluster Q-learning with configurable sharing"
+        description="Train n clusters with the chosen sharing mode"
     )
     parser.add_argument("--algorithm", choices=("q", "ppo"), default="q",
                         help="q: MultiClusterQ (--sharing, --mixer, "
@@ -113,6 +113,7 @@ def mode_key(args: argparse.Namespace) -> str:
 
 
 def load_hparams(args: argparse.Namespace) -> dict:
+    """Hyperparameters of --best-hparams, then those of --hparams."""
     hparams = {}
     if args.best_hparams:
         with open(args.best_hparams) as f:

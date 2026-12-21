@@ -53,7 +53,7 @@ LABEL = {"none": "IQL", "vdn": "VDN", "qmix": "QMIX",
          "ppo-shared": "PPO shared critic", "ppo-separate": "PPO separate critics",
          "params": "params", "buffer": "buffer",
          "average-full": "average-full", "average-ring": "average-ring (8 clusters)"}
-# Categorical slots 1-4 of the reference palette, in fixed order per group.
+# Color of the n-th mode of a group.
 SLOTS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 GROUPS = {
     "value_decomposition": ("IQL, VDN and QMIX", ["none", "vdn", "qmix"]),
@@ -141,7 +141,7 @@ def plot(group, env, metric):
     pyomo_all, ends = [], []
     for mode, color in zip(modes, SLOTS):
         xk, mean, std, pyomo = stats(env, mode, metric)
-        if mode != "average-ring":  # 8 clusters: other test draw
+        if mode != "average-ring":  # 8 clusters: only 296 of the 300 problems
             pyomo_all.append(pyomo)
         ax.fill_between(xk, mean - std, mean + std, color=color, alpha=0.15,
                         linewidth=0)

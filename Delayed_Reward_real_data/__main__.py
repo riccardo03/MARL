@@ -1,18 +1,16 @@
 import os
 from RL4CC.experiments.train import TrainingExperiment
-from RL4CC.experiments.train_with_plots import TrainingExperimentWithPlots
-from RL4CC.experiments.tune import TuningExperiment
 
 from .generator import Generator
 from .training_analisys import analisys
 from .training_analisys import acc_violation_evolution
 from . import config
-import RL4CC.models
-import os
+import RL4CC.models  # registers custom_torch_model
+
 # Overridable from the environment (e.g. Colab): NUM_GPUS, NUM_ROLLOUT_WORKERS, MAX_ITERATIONS.
 NUM_GPUS = int(os.environ.get("NUM_GPUS", 0))
 NUM_ROLLOUT_WORKERS = int(os.environ.get("NUM_ROLLOUT_WORKERS", 4))
-###### PPO  #####
+
 data_gen = Generator()
 data = data_gen.generate_combinations()
 
@@ -21,10 +19,11 @@ env_config_train = {
     "env_name": "AgentSelectionEnv",
     "data": data,
     "lam":2.5,
-     "k":15.0,
-     "percentage": 0.0,
-    "min_time": 1,  # Durata minima (1 task)
-    "max_time": config.TASKS,  # Durata massima (17 task)
+    "k":15.0,
+    "percentage": 0.0,
+    # Read by RL4CC to count the steps of an episode
+    "min_time": 1,
+    "max_time": config.TASKS,
     "time_step": 1,
     "is_eval": False
 }
@@ -110,13 +109,12 @@ ray_config = {
     "evaluation_duration_unit": "episodes",
     "evaluation_num_workers": 1,
 
-    # Very important: force RLlib to reset evaluation envs
-    # at the beginning of each evaluation iteration.
+    # Reset the evaluation environments at the start of each evaluation
     "evaluation_force_reset_envs_before_iteration": True,
     "evaluation_config": {
       "explore": False
     }
-    
+
   },
 
   "exploration": {
@@ -137,20 +135,14 @@ exp_config = {
   "env_config":env_config_train,
   "ray_config": ray_config,
   "logdir": os.path.join("OUTPUT", __package__),
-  "evaluation_interval": 200, # -> after how many iteration the evaluation is performed
-  "checkpoint_interval": 500, #-> after how many iterations an algorithm checkpoint should be saved
+  "evaluation_interval": 200, # iterations between two evaluations
+  "checkpoint_interval": 500, # iterations between two checkpoints
   "stopping_criteria": {
     "max_iterations": int(os.environ.get("MAX_ITERATIONS", 4000))
   },
 }
 
-use_action_branching=False
-# RL4CC.models.import_model(use_action_branching)  # removed in the pinned RL4CC: models are registered on import
 exp = TrainingExperiment(exp_config = exp_config)
-results = exp.run()
+exp.run()
 analisys()
 acc_violation_evolution()
-
-# Reward with new penalty and new parameters (lam 2.5 k 15.0)
-
-

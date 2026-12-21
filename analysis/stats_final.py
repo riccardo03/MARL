@@ -149,7 +149,7 @@ def main():
     print(f"{'comparison':24s}{'metric':12s}{'set':>5s}{'diff':>9s}{'95% CI':>20s}"
           f"{'p_boot':>9s}{'p_seed':>9s}{'p_prob':>9s}{'p_holm':>9s}")
     for (label, metric, subset, d, lo, hi, pb_, ps, pp), ph in zip(results, adj):
-        scale, unit = (100, "pp") if metric == "violation" else (1, "")
+        scale = 100 if metric == "violation" else 1
         ci = f"[{scale*lo:+.3f}, {scale*hi:+.3f}]"
         ps_txt = "   -" if np.isnan(ps) else f"{ps:.3f}"
         print(f"{label:24s}{metric:12s}{subset:>5s}{scale*d:+9.3f}{ci:>20s}"

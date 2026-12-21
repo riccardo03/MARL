@@ -1,29 +1,24 @@
-"""Real-data replacement for the original synthetic problem generator.
+"""Problem generator based on the real profiling data.
 
-The public interface is unchanged:
+``generate_combinations()`` returns the fixed list of actions and writes the
+evaluation problems. ``generate_new_problem(data)`` returns one training problem.
 
-* ``generate_combinations()`` returns the fixed action set.
-* ``generate_new_problem(data)`` returns one problem in the exact dictionary
-  format expected by the existing Env.py and Pyomo code.
+Training episodes uniformly sample one of the 16 training prompts and perturb its
+profile: for every task/action entry, time, energy and accuracy move in the same
+random direction by independent percentages. The four held-out prompts are used
+only for the evaluation problems, without perturbation.
 
-Training episodes uniformly sample one of the 16 training prompts. Each
-selected real profile is augmented before it is returned: for every task/action
-entry, time, energy, and accuracy move in the same randomly selected direction,
-while their multiplier magnitudes are sampled independently. The four held-out
-prompts are used only to build the exact evaluation dataset and are not augmented.
-
-The unchanged Env.py may still add its separate runtime noise to realized time
-and energy after an action is selected.
+The environment can add its own noise to the time and energy of the chosen action
+(``percentage`` in ``env_config``).
 """
 
 from __future__ import annotations
 
-import copy
 import os
 import pickle
 import random
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -36,7 +31,7 @@ ProfileKey = Tuple[int, str, str, str]
 
 
 class Generator:
-    """Load the real prompt profiles and expose the original generator API."""
+    """Load the real prompt profiles and build problems from them."""
 
     _cached_path: Path | None = None
     _cached_frame: pd.DataFrame | None = None
@@ -47,28 +42,12 @@ class Generator:
         self._load_real_profiles()
 
     def read_data(self):
-        """Keep the attributes used by the original project."""
-        self.tasks = config.TASKS
-        self.agents = config.AGENTS
         # The real action space is model-specific, not a Cartesian product.
         self.model_configurations = {
             model: tuple(configurations)
             for model, configurations in config.MODEL_CONFIGURATIONS.items()
         }
         self.model_names = tuple(self.model_configurations.keys())
-        self.models = len(self.model_names)
-        self.parameters_per_model = {
-            model: len(configurations)
-            for model, configurations in self.model_configurations.items()
-        }
-        self.total_combinations = sum(self.parameters_per_model.values())
-        self.accuracy = config.ACCURACY
-        self.time = config.TIME
-        self.energy = config.ENERGY
-        self.solving_skill_baseline = config.SOLVING_SKILL_BASELINE
-        self.beta = config.BETA
-        self.acc_random = config.ACC_RANDOM
-        self.time_random = config.TIME_RANDOM
         self.seed = config.SEED
 
     # ------------------------------------------------------------------
@@ -152,9 +131,9 @@ class Generator:
             frame[config.STATUS_COLUMN].astype(str).str.strip().str.lower()
         )
 
-        frame = frame[frame["prompt_id"].isin(config.PROMPT_IDS)].copy()
+        frame = frame[frame["prompt_id"].isin(config.ALL_PROMPT_IDS)].copy()
         found_prompts = sorted(frame["prompt_id"].unique().tolist())
-        expected_prompts = sorted(config.PROMPT_IDS)
+        expected_prompts = sorted(config.ALL_PROMPT_IDS)
         if found_prompts != expected_prompts:
             raise ValueError(
                 f"Expected prompt IDs {expected_prompts}, but found "
@@ -183,10 +162,6 @@ class Generator:
                 "20 real prompts."
             )
 
-        # Compatibility alias: metadata and exact profiles are retained for
-        # all prompts, but training sampling uses train_prompt_ids only.
-        self.prompt_ids = self.all_prompt_ids
-
         # Prompt metadata.
         self.prompt_text: Dict[int, str] = (
             frame.groupby("prompt_id")["prompt"].first().to_dict()
@@ -208,7 +183,7 @@ class Generator:
         # not applicable. This naturally removes visualization from prompts
         # that do not request a chart.
         self.prompt_tasks: Dict[int, List[str]] = {}
-        for prompt_id in self.prompt_ids:
+        for prompt_id in self.all_prompt_ids:
             prompt_rows = frame[frame["prompt_id"] == prompt_id]
             tasks: List[str] = []
             for task in config.REAL_TASK_ORDER:
@@ -272,8 +247,7 @@ class Generator:
                 "repetitions": int(row.repetitions),
             }
 
-        # Build the action catalogue explicitly from config.MODEL_CONFIGURATIONS.
-        # This produces 10 + 7 + 7 = 24 actions, not 3 * 24 actions.
+        # Action catalogue: the valid configurations of each model.
         configured_model_configs: List[Tuple[str, str]] = [
             (model, configuration)
             for model, configurations in self.model_configurations.items()
@@ -330,7 +304,7 @@ class Generator:
                 complete = all(
                     (prompt_id, task, model, configuration)
                     in self.exact_profiles
-                    for prompt_id in self.prompt_ids
+                    for prompt_id in self.all_prompt_ids
                     for task in self.prompt_tasks[prompt_id]
                 )
                 (retained if complete else dropped).append(
@@ -356,8 +330,8 @@ class Generator:
                 "MISSING_DATA_POLICY='difficulty_mean' to retain all actions."
             )
 
-        # Existing code expects a three-part action tuple. The real action has
-        # model and configuration, so a fixed A1 occupies the first component.
+        # Same action format as the synthetic packages, (agent, model,
+        # parameter): here there is a single agent, A1.
         self.combinations: List[Action] = [
             ("A1", model, configuration)
             for model, configuration in self.model_config_actions
@@ -391,9 +365,8 @@ class Generator:
             )
 
     def _build_imputation_tables(self, grouped: pd.DataFrame):
-        # IMPORTANT: fallback means are estimated from training prompts only.
-        # This prevents information from the four held-out evaluation prompts
-        # from leaking into training or into missing-value imputation.
+        # Training prompts only: no information on the held-out prompts may
+        # reach training or the evaluation estimates.
         training_grouped = grouped[
             grouped["prompt_id"].isin(self.train_prompt_ids)
         ].copy()
@@ -533,7 +506,7 @@ class Generator:
         )
 
     # ------------------------------------------------------------------
-    # Original Generator API
+    # Interface used by the environment
     # ------------------------------------------------------------------
 
     def generate_combinations(self):
@@ -552,17 +525,14 @@ class Generator:
             "energy_usage": None,
             "time_usage": None,
             "task_map": None,
-            "time": self.time,
-            "energy": self.energy,
         }
 
-        # The original callbacks.py loads eval_set_100.pkl. Create that file
-        # from the exact four held-out real prompts before training starts.
+        # callbacks.py loads the evaluation problems from this file.
         self._ensure_evaluation_dataset(data)
         return data
 
     def generate_new_problem(self, data):
-        """Sample and augment one of the 16 training prompts only."""
+        """Sample and augment one of the training prompts."""
         prompt_id = random.choice(self.train_prompt_ids)
         problem = self._build_problem(prompt_id, data)
 
@@ -628,9 +598,7 @@ class Generator:
                 )
             )
 
-        # The original generator derives T and E from the average profile of
-        # each task. Recompute them after augmentation so the budgets match the
-        # profile presented to the agent in this episode.
+        # The budgets must match the augmented profile shown to the agent.
         task_ids = list(problem["task_map"].values())
         task_time_means: List[float] = []
         task_energy_means: List[float] = []
@@ -682,8 +650,8 @@ class Generator:
     def _build_problem(self, prompt_id: int, data: dict) -> dict:
         real_tasks = self.prompt_tasks[prompt_id]
 
-        # T1/T2/T3 preserve workflow order in the existing Pyomo code, which
-        # sorts task identifiers lexicographically.
+        # T1, T2, T3: pyomo_solver.py sorts the task names, which keeps the
+        # workflow order.
         task_map = {
             index: f"T{index + 1}"
             for index in range(len(real_tasks))
@@ -754,8 +722,7 @@ class Generator:
                 min(energy_usage.values()),
                 max(energy_usage.values()),
             ],
-            # Extra metadata is ignored by the existing environment but is
-            # useful for debugging and evaluation analysis.
+            # Metadata, for the evaluation records.
             "prompt_id": prompt_id,
             "prompt": self.prompt_text[prompt_id],
             "difficulty": self.prompt_difficulty[prompt_id],
@@ -864,10 +831,10 @@ class Generator:
             "skill": data["skill"],
             "task_complexity": task_complexity,
             "accuracy": accuracy,
-            # Existing Env.update_profiles() reads these two dictionaries.
+            # Costs seen by the agent.
             "time_usage": estimated_time,
             "energy_usage": estimated_energy,
-            # Env.step() reads these only in evaluation mode.
+            # Costs paid by the agent, in evaluation mode.
             "observed_time_usage": observed_time,
             "observed_energy_usage": observed_energy,
             "evaluation_estimate_source": estimate_source,
@@ -890,7 +857,7 @@ class Generator:
         configured = Path(config.EVAL_DATASET_PATH).expanduser()
         if configured.is_absolute():
             return configured
-        # callbacks.py resolves its hard-coded path from the working directory.
+        # callbacks.py looks for the file in the working directory first.
         return (Path.cwd() / configured).resolve()
 
     def _ensure_evaluation_dataset(self, data: dict):

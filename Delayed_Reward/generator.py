@@ -2,7 +2,6 @@ import random
 from . import config
 
 
-
 class Generator():
 
     def __init__(self, seed):
@@ -11,29 +10,27 @@ class Generator():
         self.seed = seed
         self.rng = random.Random(self.seed)
 
-
     def generate_data(self, num_tasks=None):
 
-        agents = [f'A{i + 1}' for i in range(self.agents)]  # -> [A1,A2,...AN]
+        agents = [f'A{i + 1}' for i in range(self.agents)]  # -> [A1,A2,...An]
         models = [f'M{i + 1}' for i in range(self.models)]  # -> [M1,M2,...Mn]
         if num_tasks is None:
             num_tasks = self.rng.randint(1, self.tasks)
 
         tasks = [f"T{i + 1}"for i in range(num_tasks)]
-        #tasks = [f'T{i + 1}' for i in range(self.tasks)]  # -> [T1,T2,...Tn]
 
+        # lower and upper bounds of accuracy, time and energy
         l_acc = self.accuracy[0]
         u_acc = self.accuracy[1]
 
-        # lower and upper bound for time
         l_time = self.time[0]
         u_time = self.time[1]
 
         energy_min = self.energy[0]
         energy_max = self.energy[1]
 
-        combinations = [] # store all the possible combinations (Agent,Model,Param)
-        skill = {} # store the skill set of each combination (Agent,Model,Param)
+        combinations = [] # all the combinations (Agent,Model,Param)
+        skill = {} # skill of each combination (Agent,Model,Param)
         accuracy = {}
         energy_usage = {}
         time_usage = {}
@@ -55,7 +52,6 @@ class Generator():
                     skill_key = f"{agent},{model},{param}"
                     skill[skill_key] = self.rng.uniform(self.solving_skill_baseline, 1.0)
 
-
                     for task in tasks :
                         key = f"{agent},{model},{param},{task}"
 
@@ -73,7 +69,7 @@ class Generator():
 
                         en_per_hour = energy_min + (accuracy[key] - l_acc) / (u_acc - l_acc) * (energy_max - energy_min)
                         energy_usage[key] = en_per_hour / 3600 * time_usage[key]
-                        
+
                         e_avg[task] += energy_usage[key]
                         e_count[task] += 1
 
@@ -81,10 +77,10 @@ class Generator():
             t_avg[task] /= t_count[task]
             e_avg[task] /= e_count[task]
 
-        # from the index i get the task Ti
+        # step index -> task name
         task_map = {i: task for i, task in enumerate(tasks)}
 
-        # set T and E -> sum(avg(per step(accuracy,energy))))
+        # budgets: mean cost of each task over all the combinations, summed over the tasks
         E = sum(e_avg.values())
         T = sum(t_avg.values())
 
@@ -117,8 +113,3 @@ class Generator():
         self.beta = config.BETA
         self.acc_random = config.ACC_RANDOM
         self.time_random = config.TIME_RANDOM
-        
-
-
-
-

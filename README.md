@@ -10,32 +10,47 @@ The repository contains:
 - synthetic randomly generated profiles;
 - profiles measured on a real system;
 - a Pyomo mixed-integer optimization baseline;
-- a shared RLlib-based framework in `RL4CC/`.
+- a multi-cluster extension, where several agents learn together.
+
+Training runs on RLlib through [RL4CC](https://github.com/FFede0/RL4CC), installed as a dependency.
 
 ---
 
 ## Repository structure
 
 ```text
-RL_AGENTIC_AI/
-├── README.md
-├── requirements.txt
-├── .gitignore
-│
-├── RL4CC/                         # Shared RLlib environments, models, callbacks,
-│                                  # algorithms, and experiment runners
-│
 ├── Delayed_Reward/                # PPO + delayed reward + synthetic data
 ├── Delayed_Reward_real_data/      # PPO + delayed reward + real profiling data
 ├── Combined_Reward/               # PPO + combined reward + synthetic data
 ├── Combined_Reward_real_data/     # PPO + combined reward + real profiling data
+├── MultiCluster/                  # Several clusters learning together (IQL, VDN, QMIX, PPO)
+├── analysis/                      # Test sets, Pyomo references, tables and figures
 │
-├── A4A_simple_Test05_profiling.xlsx
-├── eval_set_100.pkl
-├── eval_set_100_50actions.pkl
+├── run_all.sh                     # Launches the four single-agent experiments
+├── run_multicluster.sh            # Launches the multi-cluster grid
+├── run_tune.sh                    # Launches the hyperparameter search
+│
+├── A4A_simple_Test05_profiling.xlsx   # Real profiling data
+├── test_sets_SML.pkl              # 300 fixed test problems (synthetic experiments)
+├── validation_sets_SML.pkl        # 300 other problems, for hyperparameters and checkpoint selection
+├── saimps_SML.pkl                 # Pyomo results on the test problems
+├── pyomo_cache_SML.pkl            # The results without margin, as read by MultiCluster
+├── eval_set_100.pkl               # Held-out prompts (real-data experiments)
+└── eval_set_100_50actions.pkl     # Legacy dataset, not used by the code
 ```
 
-Run all commands from the repository root so that the method packages, `RL4CC`, the profiling workbook, and generated evaluation files are resolved consistently.
+Each of the four single-agent packages has the same files:
+
+| File | Content |
+|---|---|
+| `__main__.py` | Configuration of the experiment and its launch |
+| `Env.py` | Gymnasium environment `AgentSelectionEnv` |
+| `generator.py`, `config.py` | Problem generator and its parameters |
+| `Pyomo_model/` | Optimization baseline |
+| `callbacks.py` | Training and evaluation metrics |
+| `training_analisys.py` (`stampa.py` in `Combined_Reward`) | Figures of a finished run |
+
+Run all commands from the repository root: packages and data files are looked up from there.
 
 ---
 
@@ -86,25 +101,25 @@ A typical episode proceeds as follows:
 3. The agent receives the state for the first task.
 4. The agent selects one action per task.
 5. Accuracy, time, energy, and remaining budgets are updated.
-6. The episode terminates after the last task or is truncated when a budget becomes negative.
+6. The episode ends after the last task or as soon as a budget becomes negative (violation).
 7. Callbacks record reward, accuracy, resource use, violations, and evaluation actions.
 
 ### Observations
 
-The newer environments expose a dictionary observation containing:
+The observation is a dictionary. It describes the current task and the state of the workflow:
 
-| Field | Description |
-|---|---|
-| `time_remaining` | Remaining workflow time budget |
-| `energy_remaining` | Remaining workflow energy budget |
-| `min_accuracy_so_far` | Lowest accuracy selected so far |
-| `task_difficulty` | Normalized difficulty of the current prompt/task |
-| `time_profiles` | Expected time for every action on the current task |
-| `energy_profiles` | Expected energy for every action on the current task |
-| `py_Time` | Remaining time of the initial Pyomo plan |
-| `py_Energy` | Remaining energy of the initial Pyomo plan |
-
-The original synthetic delayed-reward environment has a smaller observation containing the current task index, remaining budgets, minimum accuracy, and task difficulty. It does not expose all action profiles or Pyomo-plan values.
+| Field | Description | Synthetic | Real data |
+|---|---|:---:|:---:|
+| `time_remaining` | Remaining workflow time budget | yes | yes |
+| `energy_remaining` | Remaining workflow energy budget | yes | yes |
+| `min_accuracy_so_far` | Lowest accuracy obtained so far | yes | yes |
+| `task_difficulty` | Difficulty of the current task, in [0, 1] | yes | yes |
+| `time_profiles` | Expected time of every action on the current task | yes | yes |
+| `energy_profiles` | Expected energy of every action on the current task | yes | yes |
+| `accuracy_profiles` | Accuracy of every action on the current task | yes | no |
+| `total_tasks` | Number of tasks of the workflow | yes | no |
+| `remaining_tasks` | Tasks still to be executed | yes | no |
+| `py_Time`, `py_Energy` | Remaining time and energy of the initial Pyomo plan | optional, off (`use_pyomo_in_state`) | yes |
 
 ---
 
@@ -112,7 +127,7 @@ The original synthetic delayed-reward environment has a smaller observation cont
 
 ### 1. Delayed reward
 
-The delayed-reward methods provide no regular intermediate reward. The workflow-level reward is computed when the episode terminates or, in the newer real-data implementation, when it is truncated by a constraint violation.
+The delayed-reward methods give 0 at every intermediate step. The workflow-level reward is computed at the end of the episode.
 
 The accuracy component is a smooth minimum-accuracy objective:
 
@@ -125,7 +140,7 @@ R_{\mathrm{acc}}
 \right).
 \]
 
-The default parameters are typically:
+The default parameters are:
 
 ```python
 alpha = 10
@@ -134,11 +149,11 @@ tau = 1.5
 
 #### Synthetic delayed reward
 
-The original synthetic implementation returns `0` at intermediate steps. A feasible completed workflow receives `R_acc`; a budget violation truncates the episode with zero reward.
+A workflow completed within the budgets receives `R_acc`. A budget violation ends the episode with zero reward.
 
 #### Real-data delayed reward
 
-The newer real-data implementation adds smooth time and energy violation penalties:
+The real-data version subtracts smooth penalties for the excess over the time and energy budgets:
 
 \[
 R_{\mathrm{delayed}}
@@ -146,21 +161,21 @@ R_{\mathrm{delayed}}
 -\lambda\left(P_T+P_E\right),
 \]
 
-where violations are transformed by a numerically stable softplus function:
+where the excess \(x\) over each budget (negative if the budget is respected) goes through a softplus function:
 
 \[
 \operatorname{softplus}(x)
 =\frac{\log(1+\exp(kx))}{k}.
 \]
 
-Energy violation is rescaled to the time-budget scale before applying the penalty. The current experiment uses values such as:
+The energy excess is first converted to the scale of the time budget. The experiment uses:
 
 ```python
 lam = 2.5
 k = 15.0
 ```
 
-This formulation can assign a negative reward to a violating workflow rather than treating every violation identically.
+A violating workflow can therefore receive a negative reward, which depends on how large the violation is.
 
 ### 2. Combined reward
 
@@ -181,7 +196,9 @@ The three factors reward:
 - selecting an action with low time consumption for the current task;
 - selecting an action with low energy consumption for the current task.
 
-The current real-data experiment uses:
+The time and energy factors are 1 for the cheapest action. With synthetic data they are 0 for the most expensive action of the task; with real data they are 0 for a cost equal to the whole remaining budget.
+
+All the experiments use these weights (in the synthetic packages and in `MultiCluster/`, `gamma_reward` is called `gamma`):
 
 ```python
 alpha_reward = 0.2
@@ -189,7 +206,7 @@ beta_reward = 0.4
 gamma_reward = 0.4
 ```
 
-At successful workflow completion, the environment blends the mean step reward with the smooth minimum-accuracy reward:
+When the workflow is completed, the environment blends the mean step reward with the smooth minimum-accuracy reward:
 
 \[
 R_{\mathrm{combined}}
@@ -204,7 +221,7 @@ delta = 0.5
 eta = 0.5
 ```
 
-In the combined-reward implementations, a time or energy violation truncates the episode and returns zero reward.
+A time or energy violation ends the episode with zero reward.
 
 The main conceptual difference is therefore:
 
@@ -221,13 +238,12 @@ Combined reward:
 
 ## Synthetic-data experiments
 
-The synthetic methods create task complexities, action skills, accuracies, execution times, and energy values randomly.
+`Combined_Reward/` and `Delayed_Reward/` use randomly generated task complexities, action skills, accuracies, execution times, and energy values.
 
-### `Combined_Reward/` and `Delayed_Reward/ `
-
-The current configuration defines:
+The generator is configured in `config.py`:
 
 ```python
+TASKS = 17      # maximum workflow length in training
 AGENTS = 5
 MODELS = 5
 PARAMETERS = 2
@@ -238,12 +254,12 @@ The action count is:
 ```text
 5 agents × 5 models × 2 parameters = 50 actions
 ```
-The problem is generated once before training. At every environment reset, time and energy profiles are perturbed relative to the original data using task-level standard deviations. Accuracy is not perturbed by this reset-time noise.
 
-The global budgets are obtained by averaging time and energy across all actions for each task and summing the task-level averages.
+**Training.** Every episode has a new random problem with 1 to 17 tasks. Each global budget is the mean cost over all actions, summed over the tasks.
 
+**Runtime noise.** The agent and Pyomo plan with the expected time and energy. The costs actually paid differ from them by a uniform random percentage, up to ±10% by default (`NOISE`). Accuracy has no noise.
 
-The environment also applies independent time and energy runtime noise, currently sampled within a percentage of the selected usage.
+**Evaluation.** The greedy policy plays the 300 fixed problems of `test_sets_SML.pkl`: 100 short (1-9 tasks), 100 medium (10-17) and 100 long (18-25, longer than in training). Their noise is fixed too, so that every policy faces the same costs. See [analysis/README.md](analysis/README.md).
 
 ---
 
@@ -315,13 +331,13 @@ The real action space is the union of model-specific configurations, not a Carte
 | `mistral-small3.2:24b` | 7 |
 | **Total** | **24** |
 
-For compatibility with the original environment and Pyomo model, each standard action is encoded as:
+To keep the action format of the synthetic packages, each action is encoded as:
 
 ```python
 ("A1", model_name, configuration_name)
 ```
 
-The PPO real-data environments therefore expose `Discrete(24)`. 
+The action space of the real-data environments is therefore `Discrete(24)`.
 
 ### Missing measurements
 
@@ -376,15 +392,15 @@ For each held-out prompt:
 
 This design measures whether a policy trained from profiling estimates still behaves effectively when deployed on actual held-out measurements.
 
-Calling `Generator.generate_combinations()` builds the current evaluation dataset:
+`Generator.generate_combinations()`, called at the start of every training, writes the evaluation dataset:
 
 ```text
 eval_set_100.pkl
 ```
 
-Despite the historical filename, the real-data generator currently writes exactly four evaluation problems.
+Despite its name, the file contains four problems, one per held-out prompt.
 
-`eval_set_100_50actions.pkl` is a legacy dataset. It should be kept only if historical 50-action experiments explicitly references it. The current 24-action real-data PPO configurations use `eval_set_100.pkl`.
+`eval_set_100_50actions.pkl` belongs to older 50-action experiments and is not read by the current code.
 
 ---
 
@@ -426,32 +442,22 @@ subject to:
 \sum_a x_{j,a}q_{j,a}\ge z \quad \forall j.
 \]
 
-The code uses HiGHS through either:
+The problem is solved with HiGHS (`highspy`), through the Pyomo solver `appsi_highs`.
 
-```python
-pyo.SolverFactory("highs")
-```
+The evaluation reference, called SAIMPS, solves the problem again after every task: it plans with the expected costs, executes the first task of the plan, pays its real cost and re-optimises the remaining tasks with the remaining budgets. With synthetic data there is also a second reference, which plans with budgets reduced by 10% to absorb the noise.
 
-or:
-
-```python
-pyo.SolverFactory("appsi_highs")
-```
-
-The Python package `highspy` must therefore be installed.
-
-During real-data evaluation, the sequential re-optimization baseline plans with training-derived estimates and charges the selected action using the exact held-out time and energy.
+The single-agent packages compute SAIMPS during the evaluation. `MultiCluster/` reads the results on the 300 synthetic test problems from `pyomo_cache_SML.pkl`; if the file is missing or no longer matches the solver, it computes them too: same results, but slower.
 
 ---
 
 ## Installation
 
-A Unix-like environment is recommended. The current combined real-data callback uses `fcntl` for process-safe JSON writing, which is available on Linux and macOS but not natively on Windows.
+Python 3.11 on Linux. The launch scripts are written for `bash`, and `MultiCluster/tune.py` and the callbacks of the real-data packages use `fcntl`, which is not available on Windows.
 
 ### 1. Create an environment
 
 ```bash
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 ```
 
@@ -462,88 +468,85 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-The environment must include at least:
-
-- Ray with RLlib;
-- PyTorch;
-- Gymnasium;
-- NumPy;
-- pandas;
-- Matplotlib;
-- Pyomo;
-- HiGHS/`highspy`;
-- `openpyxl` for the real `.xlsx` dataset.
+`requirements.txt` pins the versions used for the experiments, including RL4CC at a fixed commit.
 
 ### 3. Verify the solver
 
 ```bash
-python - <<'PY'
-import pyomo.environ as pyo
-
-for name in ("appsi_highs", "highs"):
-    solver = pyo.SolverFactory(name)
-    print(name, solver.available(exception_flag=False))
-PY
+python -c "import pyomo.environ as pyo; print(bool(pyo.SolverFactory('appsi_highs').available(exception_flag=False)))"
 ```
 
-At least the solver used by the selected method must print `True`.
+It must print `True`.
 
 ---
 
 ## Running an experiment
 
-Run one method at a time from the repository root.
-
-### PPO with synthetic delayed reward
+From the repository root:
 
 ```bash
-python -m Delayed_Reward
+python -m Delayed_Reward                # synthetic data, delayed reward
+python -m Combined_Reward               # synthetic data, combined reward
+python -m Delayed_Reward_real_data      # real data, delayed reward
+python -m Combined_Reward_real_data     # real data, combined reward
+
+./run_all.sh                            # the four of them in background, logs in logs/
 ```
 
-### PPO with real-data delayed reward
+The configuration (environment, reward, network, PPO, evaluation and checkpoints) is in the `__main__.py` of each package. Some values can be set with environment variables:
+
+| Variable | Default | Packages |
+|---|---|---|
+| `MAX_ITERATIONS` | 1000 synthetic, 4000 `Delayed_Reward_real_data`, 2000 `Combined_Reward_real_data` | all |
+| `NUM_ROLLOUT_WORKERS` | 4 | all |
+| `NUM_GPUS` | 0 | all |
+| `RUN_SEED` | 28 | synthetic |
+| `NOISE` | 0.10 | synthetic |
+| `LSE_TAU`, `LSE_KAPPA` | 1.5, 10 | synthetic |
 
 ```bash
-python -m Delayed_Reward_real_data
+RUN_SEED=29 MAX_ITERATIONS=200 python -m Combined_Reward
 ```
 
-### PPO with synthetic combined reward
+---
+
+## Multi-cluster experiments
+
+`MultiCluster/` trains several clusters in the same episode, each with its own workflow, and compares what they share during learning: nothing (IQL), network parameters, experience, averaged weights, a mixer (VDN/QMIX) or a PPO critic.
 
 ```bash
-python -m Combined_Reward
+python -m MultiCluster --sharing mixer --mixer vdn   # one run
+./run_multicluster.sh                                # whole grid
 ```
 
-### PPO with real-data combined reward
+### Clusters that finish early
 
-```bash
-python -m Combined_Reward_real_data
-```
+The episode continues until every cluster has finished its workflow. A cluster that finishes earlier stays in the episode with a frozen observation and zero reward. With `cluster_done` (on by default, `--no-cluster-done` disables it):
 
-Each package's `__main__.py` defines:
+- the cluster's last step is treated as terminal, so no future value is added to its target;
+- the idle steps after it are left out of learning. With VDN/QMIX the finished cluster enters the mixer with Q = 0, so it does not disturb the clusters that are still active.
 
-- environment parameters;
-- reward parameters;
-- custom model architecture;
-- rollout workers;
-- GPU allocation;
-- evaluation interval;
-- checkpoint interval;
-- maximum training iterations;
-- output directory.
+The environment only knows which clusters are active at the current step. The algorithm therefore stores a `done` and a `weight` value per cluster in the replay buffer, together with each transition.
 
-The checked-in GPU settings are machine-specific. On a CPU-only machine, set the relevant GPU counts to zero and remove assumptions about a particular `local_gpu_idx`.
+`MultiClusterQ` runs made with the default settings before commit `448e7be` used a single episode-wide `done` flag and are not directly comparable with newer ones.
+
+See [MultiCluster/README.md](MultiCluster/README.md) for the environment, the algorithms, the evaluation protocol, the hyperparameter search and the history of the changes.
 
 ---
 
 ## Evaluation callbacks and metrics
 
-Callbacks collect metrics such as:
+Callbacks collect, for every episode:
 
 - violation indicator;
 - final minimum accuracy;
 - total execution time;
 - total energy consumption;
 - total episode reward;
-- Pyomo minimum accuracy;
+- Pyomo minimum accuracy.
+
+In the evaluations with real data they also save, for every step of the agent and of Pyomo:
+
 - selected action index;
 - selected model and configuration;
 - prompt ID and difficulty;
@@ -555,28 +558,20 @@ Callbacks collect metrics such as:
 
 ## Generated outputs
 
-Training outputs are written below the configured `logdir`, currently:
+Every run has its own directory, `OUTPUT/<package>/PPO_AgentSelectionEnv_<timestamp>/`:
 
 ```text
-OUTPUT/
-```
-
-A typical experiment directory contains:
-
-```text
-OUTPUT/PPO_AgentSelectionEnv_<timestamp>/
-├── complete_config/
+├── complete_config/                  # configuration of the run
 ├── checkpoints/
-├── evaluations.json
-├── exp_progress.json
-├── progress.csv
-├── result.json
-├── accuracy_comparison_plot.png
-├── training_reward_plot.png
-├── violation_evolution.png
-├── accuracy_evolution.png
-└── Violation_Rate.txt
+├── progress.csv, result.json         # training metrics of every iteration
+├── evaluations.json                  # evaluation results, one value per episode
+├── exp_progress.json                 # last iteration and mean time per iteration
+├── violation_rate.txt                # Violation_Rate.txt in Delayed_Reward
+└── *.png                             # training and evaluation figures
 ```
 
-Depending on the selected `RL4CC` experiment class and method-specific analysis script, some filenames may differ.
+The multi-cluster runs are in `OUTPUT/MultiCluster/<cluster_env>/<run name>/`.
 
+The real-data packages also write `evaluation_actions.json`, with the actions of the agent and of Pyomo, in the directory from which they are launched. Every run appends its evaluations to the same file: move it away before starting a new run.
+
+None of these files is versioned.

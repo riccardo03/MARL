@@ -3,10 +3,10 @@ Metrics for the multi-cluster experiments.
 
 - Evaluation (RLlib sampler): the episode summary computed by
   `MultiClusterEnv` is added to the episode custom metrics.
-- Training: MultiClusterQ collects episodes in its own loop, which bypasses
-  the RLlib episode callbacks; the summaries are therefore drained from the
-  training environment in `on_train_result` and logged as ``train_*``
-  metrics, together with the cumulative number of episodes and env steps.
+- Training: MultiClusterQ and MultiClusterPPO collect the episodes in their own
+  loop, without the RLlib episode callbacks. `on_train_result` therefore takes
+  the summaries from the training environment and logs their mean as
+  ``train_*`` metrics, with the cumulative number of episodes and env steps.
 """
 from typing import Dict
 

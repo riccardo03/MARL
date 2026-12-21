@@ -24,8 +24,8 @@ CLUSTER_ENV_CONFIG = {
     "alpha": 10,  # LSE kappa
     "tau": 1.5,
     "use_pyomo_in_state": False,
-    # Only the re-optimised Pyomo reference is computed at evaluation time
-    # (no margin variant), to keep evaluations fast.
+    # 0: no second Pyomo reference with a safety margin on the budgets, to
+    # keep the evaluations fast.
     "pyomo_margin": 0.0,
     "test_set_path": TEST_SET_PATH,
     "pyomo_cache_path": PYOMO_CACHE_PATH,
@@ -64,7 +64,7 @@ PPO_TRAINING_CONFIG = {
     "entropy_coeff": 0.01,
     "grad_clip": 0.5,
     "episodes_per_iter": 16,
-    "batch_size": 64,  # minibatch per cluster (x n_clusters for the shared critic)
+    "batch_size": 64,  # per cluster (x n_clusters for the shared critic)
     "num_train_batches": 10,  # epochs over each iteration's data
     "model": TRAINING_CONFIG["model"],
 }

@@ -1,4 +1,4 @@
-from Delayed_Reward.Pyomo_model import model as md
+from Delayed_Reward.Pyomo_model import model as md  # same model as the synthetic packages
 import pyomo.environ as pyo
 
 
@@ -64,7 +64,7 @@ def _selected_action_record(
 # Data translation
 # -----------------------------------------------------------------------------
 
-# this function translate the data into the expected pyomo dictionary
+# translate the data of a problem into the dictionary expected by the Pyomo model
 def translate(clean_data):
 
     agents = sorted(list(set(c[0] for c in clean_data["combinations"])))
@@ -131,21 +131,6 @@ def translate(clean_data):
     return pyomo_data
 
 
-def pyomo_solver(clean_data):
-
-    pyomo_data = translate(clean_data)
-
-    instance = md.model.create_instance(pyomo_data)
-
-    solver = pyo.SolverFactory("appsi_highs")
-
-    solver.solve(instance, tee=False)
-
-    optimal_min_accuracy = pyo.value(instance.z)
-
-    return optimal_min_accuracy
-
-
 # -----------------------------------------------------------------------------
 # Solve once and collect full selected-action information
 # -----------------------------------------------------------------------------
@@ -209,8 +194,7 @@ def solve_new_problem(data):
 
                     break
 
-        # This is intentionally the minimum selected accuracy across all
-        # Pyomo-selected task actions, not the last-task accuracy.
+        # Minimum accuracy over the tasks, as for the agent.
         results_history["accuracy"] = (
             min(selected_accuracies)
             if selected_accuracies
@@ -237,12 +221,10 @@ def solve_with_reopt(data, e_noises, t_noises):
     case, Pyomo plans with the estimates and each selected action is charged
     its own exact observed value.
 
-    The returned ``accuracy`` is explicitly the minimum accuracy across all
-    Pyomo-selected task actions, not the accuracy of the final task and not the
-    last intermediate z value.
+    The returned ``accuracy`` is the minimum accuracy over the tasks.
 
-    Legacy datasets without observed dictionaries keep the original noise-array
-    behavior.
+    Problems without the observed values use ``e_noises`` and ``t_noises``, one
+    value for each task.
     """
 
     pyomo_data = translate(data)
@@ -314,7 +296,7 @@ def solve_with_reopt(data, e_noises, t_noises):
         else:
             if noise_index >= len(t_noises) or noise_index >= len(e_noises):
                 raise IndexError(
-                    "Not enough legacy time/energy noise values were supplied "
+                    "Not enough time/energy noise values were supplied "
                     "to solve_with_reopt()."
                 )
             actual_time = estimated_time + float(t_noises[noise_index])

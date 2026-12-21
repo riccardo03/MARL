@@ -7,7 +7,7 @@ For every problem in test_sets_SML.pkl:
   - SAIMPS with 10% margin: solve_with_reopt(expected, real, margin=0.10)
     (plans with the pure expected costs and a budget 10% tighter; violation on 100%).
 
-Output: saimps_SML.pkl in the repo root (not in git):
+Output: saimps_SML.pkl in the repo root:
   {"noise": 0.10, "margin": 0.10,
    "results": {problem_id: {"saimps": {...}, "saimps_margin": {...}}}}
 Each result is the dict returned by solve_with_reopt: time_usage, energy_usage (real costs

@@ -8,9 +8,6 @@ It is the union of the valid model-specific configurations:
      7 configurations for mistral-small3.2:24b
     ------------------------------------------------------
     24 model/configuration actions in total
-
-Only ``config.py`` and ``generator.py`` need to replace the corresponding
-files in the original ``Delayed_Reward`` package.
 """
 
 # ---------------------------------------------------------------------------
@@ -29,9 +26,6 @@ TRAIN_PROMPT_IDS = [
     for prompt_id in ALL_PROMPT_IDS
     if prompt_id not in EVAL_PROMPT_IDS
 ]
-
-# Retained as a compatibility alias for code that expects PROMPT_IDS.
-PROMPT_IDS = ALL_PROMPT_IDS
 
 EXPECTED_EVAL_DIFFICULTY = {
     7: 1,
@@ -108,8 +102,6 @@ MODEL_CONFIGURATIONS = {
     ),
 }
 
-MODEL_NAMES = tuple(MODEL_CONFIGURATIONS.keys())
-MODELS = len(MODEL_NAMES)  # 3; retained for compatibility
 PARAMETERS_PER_MODEL = {
     model: len(configurations)
     for model, configurations in MODEL_CONFIGURATIONS.items()
@@ -130,18 +122,14 @@ if TOTAL_COMBINATIONS != 24:
         f"Expected 24 model/configuration actions, got {TOTAL_COMBINATIONS}."
     )
 
-# The original environment has a single agent selector. Each action is encoded
-# as ("A1", model_name, configuration_name).
-AGENTS = 1
-
-# Keep all 24 actions. Some prompt/task/action measurements are absent in the
-# raw experiment; because Env.py has no action mask, missing profiles must be
-# filled from real-data means rather than deleting actions.
+# Some prompt/task/action measurements are missing in the raw data. Env.py has no
+# action mask, so all 24 actions are kept and the missing profiles are filled with
+# means of the training data.
 MISSING_DATA_POLICY = "difficulty_mean"
 REQUIRE_FULL_ACTION_SPACE = True
 
-# Budgets are computed as in the original generator: for each task, average
-# expected time/energy over the 24 actions, then sum over the prompt's tasks.
+# Budgets: for each task, mean expected time/energy over the 24 actions, summed
+# over the prompt's tasks and multiplied by these factors.
 TIME_BUDGET_SCALE = 0.75
 ENERGY_BUDGET_SCALE = 0.75
 
@@ -181,7 +169,6 @@ REBUILD_EVAL_DATASET = True
 # configuration. The environment then charges the exact held-out prompt values
 # as the observed time and energy. Accuracy always comes from the held-out
 # prompt itself.
-EVAL_USE_TRAINING_MEAN_ESTIMATES = True
 
 # Four difficulty/task/model/configuration groups are absent from the training
 # split, so a strict same-difficulty mean does not exist for them. To preserve
@@ -195,16 +182,8 @@ if EVAL_ESTIMATE_FALLBACK not in {"global_training_mean", "error"}:
     )
 
 # ---------------------------------------------------------------------------
-# Compatibility constants used by the unchanged project
+# Other constants
 # ---------------------------------------------------------------------------
 
-TASKS = 3
-
-ACCURACY = [0.0, 1.0]
-TIME = [0.0, 1.0]
-ENERGY = [0.0, 1.0]
-SOLVING_SKILL_BASELINE = 1.0
-BETA = 1.0
-ACC_RANDOM = 0.0
-TIME_RANDOM = 0.0
+TASKS = 3  # tasks of a prompt
 SEED = 28

@@ -4,7 +4,6 @@ import numpy as np
 import json
 import glob
 import os
-from .Pyomo_model import pyomo_solver as solver
 
 
 def get_latest_experiment_path(base_dir: str) -> str:
@@ -25,11 +24,7 @@ def get_column(df, candidates):
     )
 
 
-
 def analisys():
-  #script_dir = os.path.dirname(__file__)
-  #base_output_dir = os.path.join(script_dir, 'OUTPUT')
-  #latest_experiment_path = get_latest_experiment_path(base_output_dir)
   project_root = os.getcwd()
   base_output_dir = os.path.join(project_root, 'OUTPUT', __package__)
   latest_experiment_path = get_latest_experiment_path(base_output_dir)
@@ -37,7 +32,6 @@ def analisys():
   if not latest_experiment_path:
     print(f"NO EXP FOUND: {base_output_dir}")
     exit()
-
 
   progress_file_path = os.path.join(latest_experiment_path, 'progress.csv')
   evaluations_file_path = os.path.join(latest_experiment_path, 'evaluations.json')
@@ -64,17 +58,12 @@ def analisys():
       violations = eval_data['evaluations'][-1]['custom_metrics']['violation']
       violation_rate = np.mean(violations)
 
-
   except (KeyError, IndexError) as e:
       print(f"ERROR IN VALIDATION DATA: {e}")
       violation_rate = None
 
-
   iterations = df_progress['training_iteration']
-  
-  #train_reward = df_progress['env_runners/episode_return_mean']
 
-  #eval_reward = df_progress['evaluation/env_runners/episode_return_mean']
   train_reward = get_column(
     df_progress,
     [
@@ -93,7 +82,6 @@ def analisys():
   try:
       final_accuracies = eval_data['evaluations'][-1]['custom_metrics']['final_min_accuracy']
       final_accuracies_with_violations = final_accuracies
-
 
   except (KeyError, IndexError) as e:
       print(f"ERROR IN VALIDATION DATA: {e}")
@@ -117,7 +105,6 @@ def analisys():
     agent_accuracies = []
     pyomo_accuracies = []
 
-  
   plt.style.use('seaborn-v0_8-whitegrid')
 
   fig1, ax1 = plt.subplots(figsize=(14, 7))
@@ -142,8 +129,6 @@ def analisys():
       ax2.plot(evaluation_episodes, agent_accuracies, color='lightgreen', marker='o', linestyle='-',
              markersize=5, label='Accuracy for each Episode')
 
-      #ax2.axhline(pyomo_accuracies, color='red', linestyle='-', linewidth=4,
-      #          label=f'Accuracy Baseline Pyomo ({PYOMO_BASELINE_ACCURACY:.4f})')
       ax2.plot(evaluation_episodes,pyomo_accuracies,color="red",marker="x",linestyle="--",markersize=5,
             label="Pyomo Accuracy")
 

@@ -58,6 +58,7 @@ nvidia-nccl-cu12==2.21.5
 nvidia-nvjitlink-cu12==12.4.127
 nvidia-nvtx-cu12==12.4.127
 opencv-python==4.11.0.86
+optuna==5.1.0
 openpyxl==3.1.5
 packaging==24.2
 pandas==2.2.3

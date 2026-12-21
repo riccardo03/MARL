@@ -93,12 +93,8 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
         **kwargs,
     ) -> None:
         """
-        Keep this only as a best-effort setup for RLlib's own evaluation.
-
-        The reliable metrics written to evaluations.json are produced in
-        on_train_result() by _run_manual_fixed_evaluation(), using a fresh
-        environment. This avoids RLlib sampler state leakage between evaluation
-        iterations.
+        Prepare the environments of RLlib's own evaluation. Its result is then
+        replaced in on_train_result().
         """
         if algorithm.evaluation_workers:
 
@@ -110,21 +106,9 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
 
             algorithm.evaluation_workers.foreach_env(setup_eval_env)
 
-    def on_evaluate_end(
-        self,
-        *,
-        algorithm,
-        metrics_logger: Optional[MetricsLogger] = None,
-        evaluation_metrics: dict,
-        **kwargs,
-    ) -> None:
-        # Do not switch evaluation workers back to training mode.
-        pass
-
     # ------------------------------------------------------------------
-    # Per-episode logging used by RLlib's own evaluation. These fields are also
-    # useful for debugging, but the final result is overwritten by the fixed
-    # manual evaluator in on_train_result().
+    # Metrics of each episode. For the evaluation they are replaced by the fixed
+    # evaluation of on_train_result().
     # ------------------------------------------------------------------
 
     def on_episode_start(
@@ -202,29 +186,25 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
                     )
 
     # ------------------------------------------------------------------
-    # Reliable fixed evaluation
+    # Fixed evaluation
     # ------------------------------------------------------------------
 
     def on_train_result(self, *, algorithm, result: dict, **kwargs):
         """
-        Replace RLlib's stateful evaluation result with a deterministic fresh
-        evaluation over exactly P7, P10, P12, and P18.
+        Replace RLlib's evaluation result with a greedy evaluation on the
+        held-out prompts, one episode each, in a new environment.
 
-        RLlib keeps evaluation environments alive between evaluation iterations.
-        In this project that can leave an already-reset episode in the sampler,
-        so later evaluations may start from a stale prompt. Creating a fresh env
-        here avoids that problem completely.
+        RLlib keeps its evaluation environments alive between two evaluations, so
+        the next one may start from an episode already reset on an old prompt.
         """
-        # Preserve BaseCallbacks behaviour such as callback_ok and aggregate
-        # custom metrics on the training result.
+        # BaseCallbacks adds callback_ok and the aggregated custom metrics.
         try:
             super().on_train_result(algorithm=algorithm, result=result, **kwargs)
         except Exception:
-            # Do not let logging aggregation break the real training result.
+            # An error in the metrics must not stop the training.
             result["callback_ok"] = True
 
-        # Only overwrite when RLlib has actually performed an evaluation in this
-        # train result. RL4CC writes evaluations.json only at these iterations.
+        # Only in the iterations with an evaluation.
         if "evaluation" not in result:
             return
 
@@ -244,9 +224,8 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
         from ray.rllib.env.env_context import EnvContext
         from .Env import AgentSelectionEnv
 
-        # Build a fresh environment. It is intentionally constructed as a normal
-        # env first, then switched to evaluation mode after construction, because
-        # AgentSelectionEnv.__init__ calls reset().
+        # Evaluation mode is set after the construction, because __init__ calls
+        # reset() when the evaluation problems are not available yet.
         env_config = dict(algorithm.config.env_config)
         env_config["is_eval"] = False
         env_config["percentage"] = 0.0
@@ -546,7 +525,7 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
                         pass
 
                 fcntl.flock(lock_file, fcntl.LOCK_UN)
-    
+
     def on_learn_on_batch(self, *, policy, train_batch, result, **kwargs):
         # .item(): the tensor lives on the GPU and RLlib cannot convert it to numpy
         result["sum_actions_in_train_batch"] = (

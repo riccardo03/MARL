@@ -1,18 +1,12 @@
 import RL4CC.callbacks.base_callbacks as callbacks
 import numpy as np
 from typing import Dict
-from ray.rllib.algorithms.callbacks import DefaultCallbacks
 from ray.rllib.env import BaseEnv
 from ray.rllib.evaluation import Episode, RolloutWorker
 from ray.rllib.policy import Policy
 
 
-
 class CustomMetricsCallbacks(callbacks.BaseCallbacks):
-
-    def __init__(self, *args, **kwargs):
-        super().__init__( *args, **kwargs)
-
 
     def on_episode_start(
         self,
@@ -25,10 +19,8 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
         **kwargs,
     ):
 
-        episode.user_data["accuracies"] = []
         episode.user_data["time_costs"] = []
         episode.user_data["energy_costs"] = []
-
 
     def on_episode_step(
         self,
@@ -41,7 +33,6 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
     ):
         info = episode.last_info_for()
         if info:
-            episode.user_data["accuracies"].append(info.get("accuracy", 0))
             episode.user_data["time_costs"].append(info.get("time_cost", 0))
             episode.user_data["energy_costs"].append(info.get("energy_cost", 0))
 
@@ -56,13 +47,11 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
             **kwargs,
     ):
 
-        #is_violation = 1 if episode.total_reward==0 else 0
         info = episode.last_info_for()
         if info is None:
             return
         is_violation = int(info.get("is_violation", False))
         episode.custom_metrics["violation"] = is_violation
-
 
         if not is_violation:
 
@@ -88,8 +77,8 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
         )
 
         episode.custom_metrics["episode_reward"] = episode.total_reward
-        # Pyomo is always an evaluation baseline,
-        # independently of whether it is in the RL state.
+
+        # In evaluation Pyomo is always the reference, even if it is not in the state.
         if getattr(
             worker.config,
             "in_evaluation",
@@ -173,8 +162,7 @@ class CustomMetricsCallbacks(callbacks.BaseCallbacks):
                         False
                     )
                 )
-            
-                
+
     def on_learn_on_batch(self, *, policy, train_batch, result, **kwargs):
         result["sum_actions_in_train_batch"] = (
             train_batch["actions"].sum().item()

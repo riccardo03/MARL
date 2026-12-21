@@ -12,8 +12,8 @@ Every trial trains one run of `python -m MultiCluster` for
 
 Phases (run by `worker`, many workers in parallel, see run_tune.sh):
   1. search, until --search-until: TPE sampler (the first trial of each study
-     is the current default configuration), trials in the worst quartile at
-     the same evaluation are pruned from the 4th evaluation on;
+     is the current default configuration), only the trials in the best
+     quartile at the same evaluation go on from the 4th evaluation;
   2. validate, until --validate-until: the best `TOP_K` configurations of each
      study and the default one are retrained with the seeds
      `VALIDATION_SEEDS` (5 seeds), ranks first, so that the best of every
@@ -78,8 +78,9 @@ EVAL_EVERY_EPISODES = int(os.environ.get("TUNE_EVAL_EVERY_EPISODES", 1200))
 N_EVALS = TRIAL_EPISODES // EVAL_EVERY_EPISODES
 # Objective: mean of the last OBJECTIVE_EVALS evaluations.
 OBJECTIVE_EVALS = 2
-# Pruning: worst quartile at the same evaluation, from the 4th one, once a
-# study has PRUNER_STARTUP finished trials.
+# Pruning at the same evaluation, from the 4th one, once a study has
+# PRUNER_STARTUP finished trials. Optuna's percentile is the share of trials to
+# KEEP: 25 keeps the best quartile (75 would stop only the worst one).
 PRUNER_PERCENTILE = 25.0
 PRUNER_WARMUP_EVALS = 4
 PRUNER_STARTUP = 8

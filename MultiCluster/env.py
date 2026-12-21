@@ -72,8 +72,8 @@ class MultiClusterEnv(BaseMultiAgentEnvironment):
             )
             for k in range(self.num_clusters)
         ]
-        # Fixed test set: cluster k plays problems k, k + n, k + 2n, ... so
-        # that every evaluation uses the same problems for every cluster.
+        # Split the test set: cluster k always plays the problems k, k + n,
+        # k + 2n, ...
         for k, cluster in enumerate(self.clusters):
             if cluster.test_set is not None:
                 cluster.test_set = cluster.test_set[k::self.num_clusters]
@@ -220,11 +220,10 @@ class MultiClusterEnv(BaseMultiAgentEnvironment):
             summary[f"{agent}_return"] = float(self.returns[k])
             summary[f"{agent}_min_accuracy"] = float(min_accuracy[k])
             summary[f"{agent}_violation"] = float(violated[k])
-            # Workflow length and test problem of the cluster's episode, for
-            # the accuracy by workflow length and to match problems across
-            # runs (-1: a generated problem, not one of the test set).
+            # To compare runs by workflow length and problem by problem
+            # (-1: a generated problem, not one of the test set).
             summary[f"{agent}_num_tasks"] = float(cluster.tasks)
-            test_problem = getattr(cluster, "test_problem", None)
+            test_problem = cluster.test_problem
             summary[f"{agent}_test_problem_id"] = float(
                 test_problem["id"] if test_problem is not None else -1
             )

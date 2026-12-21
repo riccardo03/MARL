@@ -4,29 +4,23 @@ from Combined_Reward.Pyomo_model import reference_cache
 from gymnasium.spaces import Discrete, Box, Dict
 import gymnasium as gym
 import numpy as np
-import random
 import copy
 import pickle
-from typing import List, Tuple, Dict as TypingDic
 from .generator import Generator
 
 
-
-
 class AgentSelectionEnv(gym.Env):
-
+    """
+    One episode = one problem: for each task the agent picks an
+    (agent, model, parameter) combination, within the time budget T and the
+    energy budget E. The reward is given only at the end of the episode.
+    """
 
     def __init__(self, env_config: EnvContext):
-        self.KEY_TASK_INDEX = 3
-        # --- Config ---
         self.load_configuration(env_config)
         self.generator = Generator(seed=self.seed)
         self.remaining_tasks = 0
 
-
-        # generate the problem with the value specified in the config
-
-        
         # internal state
         self.current_task_index = -1
         self.time_remaining = -1
@@ -37,13 +31,12 @@ class AgentSelectionEnv(gym.Env):
 
         self.define_action_space()
         self.define_observation_space()
-        self.step_counter = 0
-        
+
         self.pyomo_solution = None
         self.pyomo_margin_solution = None
         self.py_Energy = None
         self.py_Time = None
-        
+
         self.energy_profiles = np.zeros(
             self.num_combinations,
             dtype=np.float32)
@@ -54,7 +47,6 @@ class AgentSelectionEnv(gym.Env):
         self.time_profiles = np.zeros(
             self.num_combinations,
             dtype=np.float32)
-
 
         self.reset(seed=self.seed)
 
@@ -67,7 +59,7 @@ class AgentSelectionEnv(gym.Env):
         self.task_map = self.data["task_map"]
         self.tasks = len(self.task_map)
         self.max_tasks = self.data["max_tasks"]
-        # Observation bounds must also cover the largest test problems (Test L: up to 25 tasks).
+        # The observation bounds must also cover the test problems (up to 25 tasks in Test L).
         self.max_tasks = max(
             self.max_tasks,
             env_config.get("max_tasks_obs", self.max_tasks)
@@ -79,7 +71,6 @@ class AgentSelectionEnv(gym.Env):
 
         self.time=self.data["time"]
         self.energy=self.data["energy"]
-
 
         # parameters for the reward function
         self.alpha = env_config.get('alpha',10)
@@ -106,9 +97,9 @@ class AgentSelectionEnv(gym.Env):
         )
         self.noise_factor = env_config.get("noise_factor",0.0)
         self.pyomo_margin = env_config.get("pyomo_margin", 0.0)
-        # Pyomo reference at the end of evaluation episodes: off to skip
-        # it (e.g. hyperparameter search); cache_path: precomputed
-        # references of the fixed test problems (reference_cache.py).
+        # Pyomo reference at the end of the evaluation episodes. False skips it
+        # (hyperparameter search); pyomo_cache_path points to the precomputed
+        # results of the fixed test problems (reference_cache.py).
         self.pyomo_reference = env_config.get("pyomo_reference", True)
         self.pyomo_cache_path = env_config.get("pyomo_cache_path", None)
         self.use_pyomo_in_state = env_config.get(
@@ -125,8 +116,6 @@ class AgentSelectionEnv(gym.Env):
         if test_set_path:
             with open(test_set_path, "rb") as f:
                 self.test_set = pickle.load(f)
-
-
 
     def define_action_space(self):
 
@@ -215,8 +204,7 @@ class AgentSelectionEnv(gym.Env):
             )
 
         self.observation_space = Dict(spaces)
-    
-    
+
     def observation(self) :
 
         obs = {
@@ -246,17 +234,15 @@ class AgentSelectionEnv(gym.Env):
 
         return obs, obs_info
 
-
     def reset(self, *, seed: int = None, options: dict = None):
-        
+
         super().reset(seed=seed)
         if seed is not None:
             self.seed = seed
             self.generator = Generator(
                 seed=seed
             )
-        
-        
+
         self.test_problem = None
         if self.test_set is not None and self.is_eval:
             # Test phase: next fixed problem from the S/M/L file.
@@ -276,24 +262,23 @@ class AgentSelectionEnv(gym.Env):
             self.not_noised_data
         )
 
-        # Refresh episode-dependent references.
+        # The number of tasks changes at every episode.
         self.task_map = self.data["task_map"]
         self.tasks = len(self.task_map)
 
-        # Generate a fresh noisy realization for this
-        # newly generated problem.
+        # Real costs of this episode: the nominal ones with noise. The agent
+        # sees the nominal profiles and pays the real costs.
         self.noise_data()
         if self.test_problem is not None:
             self.apply_fixed_noise(self.test_problem["noise_u"])
         self.pyomo_margin_solution = None
         if self.use_pyomo_in_state:
 
-            # State information is based on nominal data,
-            # not on the future realized noise.
+            # Plan on the nominal data: the noise is not known in advance.
             self.pyomo_solution = solver.solve_new_problem(
                 self.not_noised_data
             )
-            
+
             expected_tasks = len(
                 self.not_noised_data["task_map"]
             )
@@ -319,7 +304,7 @@ class AgentSelectionEnv(gym.Env):
 
         else:
             self.pyomo_solution = None
-        
+
         if self.use_pyomo_in_state:
             self.py_Energy = sum(
                 self.pyomo_solution["energy_usage"])
@@ -330,7 +315,7 @@ class AgentSelectionEnv(gym.Env):
         else:
             self.py_Energy = None
             self.py_Time = None
-        
+
         self.remaining_tasks = len(self.task_map)
         self.current_task_index = 0
         self.time_remaining = self.data["T"]
@@ -338,12 +323,11 @@ class AgentSelectionEnv(gym.Env):
         self.min_accuracy_so_far = 1.0
         self.task_difficulty = self.data["task_complexity"][self.task_map[self.current_task_index]]
         self.accuracies = []
-        # Profiles for the actual current task, T1.
+        # Profiles of the first task.
         self.update_profiles()
         return self.observation()
 
     def step(self, action: int):
-        # action validation
 
         chosen_triplet = self.data["combinations"][action]
         current_task = self.task_map[self.current_task_index]
@@ -355,7 +339,6 @@ class AgentSelectionEnv(gym.Env):
         energy_consumed = self.data["energy_usage"][key]
         accuracy = self.data["accuracy"][key]
         ####################
-
 
         self.time_remaining -= time_consumed
         self.energy_remaining -= energy_consumed
@@ -380,8 +363,7 @@ class AgentSelectionEnv(gym.Env):
         self.remaining_tasks -= 1
         self.current_task_index+=1
 
-
-        # reward equals to 0 for intermediate steps
+        # The reward of the intermediate steps is 0.
         reward = 0
         truncated = False
         terminated = False
@@ -419,7 +401,6 @@ class AgentSelectionEnv(gym.Env):
                         self.pyomo_reference_solution(self.pyomo_margin)
                     )
 
-        
         obs,obs_info = self.observation()
 
         obs_info = {
@@ -485,16 +466,13 @@ class AgentSelectionEnv(gym.Env):
             ),
         }
 
-        self.step_counter +=1
-        #print("Current step: " + str(self.step_counter))
         return obs, reward, terminated, truncated, obs_info
 
-    # MODIFIED LSU
     def compute_reward(self):
+     """Smooth minimum of the accuracies (log-sum-exp with alpha and tau)."""
      accuracies = np.array(self.accuracies)
 
      S = np.exp(-self.alpha * (accuracies - self.min_accuracy_so_far)).sum()
-
 
      reward = self.min_accuracy_so_far
 
@@ -502,7 +480,6 @@ class AgentSelectionEnv(gym.Env):
 
      return reward
 
-    
     def noise_data(self):
 
         self.noised_data = {
@@ -510,7 +487,7 @@ class AgentSelectionEnv(gym.Env):
             "time_usage": {}
         }
 
-        # Energy: uniform ±percentage noise
+        # Energy: uniform noise within ±noise_factor of the nominal value.
         for key, value in self.not_noised_data[
             "energy_usage"
         ].items():
@@ -529,7 +506,7 @@ class AgentSelectionEnv(gym.Env):
                 "energy_usage"
             ][key] = value + noise
 
-        # Time: uniform ±percentage noise
+        # Time: same noise, drawn independently.
         for key, value in self.not_noised_data[
             "time_usage"
         ].items():
@@ -548,7 +525,7 @@ class AgentSelectionEnv(gym.Env):
                 "time_usage"
             ][key] = value + noise
 
-        # Actual execution uses the hidden noisy realization.
+        # step() charges these values.
         self.data["energy_usage"] = (
             self.noised_data["energy_usage"]
         )
@@ -662,6 +639,3 @@ class AgentSelectionEnv(gym.Env):
         self.time_profiles = time_profiles
         self.energy_profiles = energy_profiles
         self.accuracy_profiles = accuracy_profiles
-
-
-

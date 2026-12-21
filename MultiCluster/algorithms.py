@@ -280,7 +280,7 @@ class MultiClusterQ(VDNQMIX):
                     / w.sum().clamp(min=1.0)
                 )
             else:
-                # Plain MSE, as in the earlier runs (bit-identical results).
+                # Plain MSE over every step, no-ops included.
                 losses.append(nn.functional.mse_loss(q_taken, target))
 
         return self._optimize(

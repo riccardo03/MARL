@@ -24,7 +24,6 @@ def analisys(smooth=50) :
     print(f"NO EXP FOUND: {base_output_dir}")
     return
 
-
   progress_file_path = os.path.join(latest_experiment_path, 'progress.csv')
   evaluations_file_path = os.path.join(latest_experiment_path, 'evaluations.json')
 
@@ -44,7 +43,6 @@ def analisys(smooth=50) :
 
       violations = eval_data['evaluations'][-1]['custom_metrics']['violation']
       violation_rate = np.mean(violations)
-
 
   except (KeyError, IndexError) as e:
       print(f"ERROR IN VALIDATION DATA: {e}")
@@ -76,8 +74,6 @@ def analisys(smooth=50) :
           if invalid_x:
               ax2.scatter(invalid_x,invalid_y,facecolor='none',edgecolors='red',marker='o',s=40,label = 'Violated Constraints',zorder=5)
 
-
-
           evaluation_episodes = np.arange(len(agent_accuracies))
 
           ax2.plot(evaluation_episodes, pyomo_accuracies, color='red', marker = 'x',linestyle='--',
@@ -107,7 +103,6 @@ def analisys(smooth=50) :
   except(KeyError,IndexError) as e:
       print(f"ERROR IN VALIDATION DATA: {e}")
 
-
   try :
       if not df_progress.empty and 'episode_reward_mean' in df_progress.columns:
           fig_reward, ax_reward = plt.subplots(figsize=(14,7))
@@ -119,7 +114,6 @@ def analisys(smooth=50) :
 
           if len(y_axis) < smooth:
               smooth = len(y_axis)
-
 
           if smooth > 1:
 
@@ -153,15 +147,11 @@ def analisys(smooth=50) :
           f.write(f"Pyomo Violation Rate: {pyomo_violation_rate:.2%}")
 
 
-
 def acc_violation_evolution():
     project_root = os.getcwd()
     base_output_dir = os.path.join(project_root, 'OUTPUT', __package__)
     latest_experiment_path = get_latest_experiment_path(base_output_dir)
-    #latest_experiment_path = './OUTPUT/PPO_AgentSelectionEnv_2025-12-08_13-43-39.707935'
-    progress_file_path = os.path.join(latest_experiment_path, 'progress.csv')
     evaluations_file_path = os.path.join(latest_experiment_path, 'evaluations.json')
-    result_file_path = os.path.join(latest_experiment_path, 'result.json')
 
     try:
         with open(evaluations_file_path, 'r') as f:
@@ -169,7 +159,6 @@ def acc_violation_evolution():
     except FileNotFoundError as e:
         print(f" NO FILE FOUND: {e}")
         exit()
-    
 
     violations = []
     min_accuracies = []
@@ -182,7 +171,7 @@ def acc_violation_evolution():
         mean_accuracy = np.mean(final_accuracies)
         min_accuracies.append(mean_accuracy)
 
-#plot violation evolution
+    # violation rate at each evaluation
 
     plt.style.use('seaborn-v0_8-whitegrid')
 
@@ -197,11 +186,11 @@ def acc_violation_evolution():
     plt.savefig(os.path.join(latest_experiment_path, 'violation_evolution.png'))
     plt.close(fig)
 
-#plot accuracy evolution
+    # mean minimum accuracy at each evaluation
     fig, ax2 = plt.subplots(figsize=(14, 7))
     ax2.plot(range(len(min_accuracies)), min_accuracies, label='Mean Min Accuracy', color='blue', linewidth=2)
     ax2.set_xlabel('Evaluation Episode', fontsize=12)
-    ax2.set_ylabel('Mean Min Accuracy', color='blue', fontsize=12)  
+    ax2.set_ylabel('Mean Min Accuracy', color='blue', fontsize=12)
     ax2.tick_params(axis='y', labelcolor='blue')
     plt.title('Evolution of Mean Min Accuracy ', fontsize=16)
     fig.tight_layout()
@@ -209,6 +198,7 @@ def acc_violation_evolution():
     plt.savefig(os.path.join(latest_experiment_path, 'accuracy_evolution.png'))
     plt.close(fig)
 
+# compare up to five runs of OUTPUT/<package>; to be called by hand with their directory names
 def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smooth=50):
 
     plt.style.use('seaborn-v0_8-whitegrid')
@@ -218,7 +208,6 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
     base_experiment_dir = os.path.join(os.getcwd(), 'OUTPUT', __package__)
     multi_plots_dir = os.path.join(base_experiment_dir, 'multi_plots')
     os.makedirs(multi_plots_dir, exist_ok=True)
-
 
     p = [p1,p2,p3,p4,p5]
     if descr is None:
@@ -230,8 +219,7 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
         latest_experiment_path = os.path.join(base_experiment_dir, i)
         progress_file_path = os.path.join(latest_experiment_path, 'progress.csv')
         evaluations_file_path = os.path.join(latest_experiment_path, 'evaluations.json')
-        result_file_path = os.path.join(latest_experiment_path, 'result.json')
-        
+
         try:
             df_progress = pd.read_csv(progress_file_path)
             with open(evaluations_file_path, 'r') as f:
@@ -239,8 +227,6 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
         except FileNotFoundError as e:
             print(f" NO FILE FOUND: {e}")
             exit()
-
-    
 
         violations = []
         min_accuracies = []
@@ -259,7 +245,6 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
                 y_axis_rew = df_progress['episode_reward_mean']
 
                 auc = np.trapz(y_axis_rew, x_axis_rew)
-                #ax_reward.plot(x_axis_rew, y_axis_rew, ..., label=f'Mean Training Reward (AUC: {auc:.2e})')
 
                 if smooth > 1:
                     y_window = np.ones(smooth)
@@ -270,7 +255,6 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
                     y_axis_rew = smoothed_y
         except (KeyError, Exception) as e:
             print(f"ERROR : {e}")
-
 
         label = descr[idx] if descr[idx] else f'Path {idx+1}'
         ax1.plot(range(len(violations)), violations, label=label, linewidth=2)
@@ -291,7 +275,7 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
     plt.close(fig1)
 
     ax2.set_xlabel('Evaluation Episode', fontsize=12)
-    ax2.set_ylabel('Mean Min Accuracy', fontsize=12)  
+    ax2.set_ylabel('Mean Min Accuracy', fontsize=12)
     ax2.tick_params(axis='y')
     ax2.set_title('Evolution of Mean Min Accuracy ', fontsize=16)
     fig2.tight_layout()
@@ -300,7 +284,7 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
     plt.close(fig2)
 
     ax3.set_xlabel('Mean Reward', fontsize=12)
-    ax3.set_ylabel('Iteration', fontsize=12)  
+    ax3.set_ylabel('Iteration', fontsize=12)
     ax3.tick_params(axis='y')
     ax3.set_title('Mean Reward Evolution', fontsize=16)
     fig3.tight_layout()
@@ -308,10 +292,3 @@ def multi_path_analysis(p1, p2=None, p3=None, p4=None, p5=None, descr=None, smoo
     fig3.savefig(os.path.join(multi_plots_dir, 'training_reward_plot.png'))
 
     plt.close(fig3)
-
-#analisys()
-#acc_violation_evolution()
-#multi_path_analysis('PPO_AgentSelectionEnv_2025-12-16_18-37-03.796700',
-#                    'PPO_AgentSelectionEnv_2025-12-16_18-26-14.639117',
-#                    descr=['Experiment 1','Experiment 2'])
-

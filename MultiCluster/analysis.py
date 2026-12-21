@@ -1,5 +1,5 @@
 """
-Compare the sharing modes of MultiClusterQ.
+Compare the modes of MultiClusterQ and MultiClusterPPO.
 
 Reads every run in OUTPUT/MultiCluster/<cluster_env>/ with the given number of
 clusters and writes to OUTPUT/MultiCluster/<cluster_env>/analysis/:
@@ -19,8 +19,8 @@ Convergence target: ``--target-fraction`` of the final smoothed training
 min-accuracy of the "none" (IQL) baseline. An agent converges at the first
 episode where its own smoothed min-accuracy reaches the target.
 
-Runs with a tag in their name (e.g. ``none-tuned_n4_seed28``, written by
-OUTPUT_TUNE/final_training.sh) are read only with ``--tag tuned``; their
+Runs with a tag in their name (e.g. ``none-tuned_n4_seed28``, trained with
+--hparams or --best-hparams) are read only with ``--tag tuned``; their
 figures go to ``analysis_tuned/``. The "average" modes may use any interval
 (average-full10, average-ring5, ...): one series per topology.
 
@@ -41,8 +41,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-# One figure per algorithm; fixed order: a mode keeps its color in every
-# figure of its algorithm.
+# Fixed order: it gives every mode its color.
 Q_MODES = [
     "none", "params", "buffer", "average-full", "average-ring", "vdn", "qmix",
 ]
@@ -65,7 +64,7 @@ LABELS = {
 # Diagnostic variants of "params" (run with --replay-capacity, --double-q,
 # --no-cluster-done); "params" itself is the first, reference series.
 VARIANT_MODES = ["params", "params-buf400k", "params-ddqn", "params-nocdone"]
-# Categorical palette of the dataviz reference instance, light mode.
+# Color of the n-th mode of a figure.
 COLORS = [
     "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300",
     "#6250d6",
@@ -74,9 +73,8 @@ TEXT = "#52514e"
 GRID = "#e4e3df"
 PYOMO_COLOR = "#0b0b0b"
 REFERENCE_COLOR = "#8c8b86"  # baseline of another algorithm, not a series
-# (suffix of the output files, modes, reference mode drawn in gray)
-# (file suffix, modes, gray reference mode, cut every series to the episodes
-# reached by the shortest one).
+# One entry per figure: (file suffix, modes, reference mode drawn in gray, cut
+# every series to the episodes reached by the shortest one).
 FIGURES = [
     ("", Q_MODES, None, False),
     ("_ppo", PPO_MODES, "none", False),
@@ -207,9 +205,11 @@ def plot_band(ax, frames: list, x: str, y: str, color: str, label: str,
                     linewidth=0)
 
 
-def label(mode: str) -> str:
-    """Legend label; the averaging interval and an unusual cluster count are
-    shown, since they differ between runs."""
+def legend_label(mode: str) -> str:
+    """
+    Name of a mode in the legend, with its averaging interval and, if it
+    differs from the baseline, its number of clusters.
+    """
     name, n = RUN_INFO.get(mode, (mode, None))
     details = []
     average = AVERAGE_PATTERN.match(name)
@@ -224,12 +224,12 @@ def label(mode: str) -> str:
 def series(modes: list, reference: str, available: dict):
     """(mode, color, label, line style) of every mode with data."""
     out = [
-        (mode, color, label(mode), "-")
+        (mode, color, legend_label(mode), "-")
         for mode, color in zip(modes, COLORS) if mode in available
     ]
     if reference in available:
         out.append((reference, REFERENCE_COLOR,
-                    f"{label(reference)} (reference)", ":"))
+                    f"{legend_label(reference)} (reference)", ":"))
     return out
 
 
@@ -282,6 +282,7 @@ def plot_evaluation(evaluation: dict, modes: list, reference: str,
 
 
 def episodes_to_target(curves: pd.DataFrame, column: str, target: float):
+    """Episodes and seconds at which a curve reaches the target (or NaN)."""
     reached = curves.index[curves[column] >= target]
     if len(reached) == 0:
         return np.nan, np.nan
@@ -291,6 +292,7 @@ def episodes_to_target(curves: pd.DataFrame, column: str, target: float):
 
 def convergence_table(training: dict, evaluation: dict,
                       target_fraction: float) -> tuple:
+    """Convergence and final evaluation of every mode, and the target used."""
     baseline_final = np.mean([
         curves["min_accuracy_mean"].iloc[-max(1, len(curves) // 20):].mean()
         for curves in training["none"]
@@ -337,7 +339,7 @@ def convergence_table(training: dict, evaluation: dict,
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compare MultiClusterQ modes")
+    parser = argparse.ArgumentParser(description="Compare the multi-cluster modes")
     parser.add_argument("--cluster-env", default="Combined_Reward")
     parser.add_argument("--clusters", type=int, nargs="+", default=[4],
                         help="cluster counts to read (e.g. 4 8 when the gossip "

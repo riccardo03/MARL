@@ -1,12 +1,10 @@
-
-
 from RL4CC.experiments.train_with_plots import TrainingExperimentWithPlots
 from .stampa import analisys
 from .stampa import acc_violation_evolution
 from .generator import Generator
-from . import config
-import RL4CC.models
+import RL4CC.models  # registers custom_torch_model
 import os
+
 # Overridable from the environment (e.g. Colab): NUM_GPUS, NUM_ROLLOUT_WORKERS, MAX_ITERATIONS.
 NUM_GPUS = int(os.environ.get("NUM_GPUS", 0))
 NUM_ROLLOUT_WORKERS = int(os.environ.get("NUM_ROLLOUT_WORKERS", 4))
@@ -17,7 +15,7 @@ NOISE = float(os.environ.get("NOISE", 0.10))
 print(f"[CONFIG] seed={BASE_SEED} tau={LSE_TAU} kappa={LSE_KAPPA} noise={NOISE}", flush=True)
 
 
-###### PPO  #####
+# PPO
 ray_config = {
   "resources": {
     "num_gpus_master": NUM_GPUS,
@@ -74,16 +72,16 @@ ray_config = {
       "_disable_preprocessor_api": False
     },
     "use_critic": True,
-    "use_gae": True, # A is TD(lambda)error
-    "lambda_": 0.57, # as montecarlo
+    "use_gae": True,
+    "lambda_": 0.57, # GAE lambda
     "use_kl_loss": True,
-    "kl_coeff": 0.2, ### penalize in the loss a big update wrt the policy
+    "kl_coeff": 0.2, # penalty on large policy updates
     "kl_target": 0.01,
     "shuffle_sequences": True,
     "vf_loss_coeff": 1.0,
     "entropy_coeff": 0.001,
     "entropy_coeff_schedule": [[0, 0.001], [2800000, 0.01]],
-    "clip_param": 0.2, ## epsilon for
+    "clip_param": 0.2, # PPO epsilon
     "vf_clip_param": 10.0,
     "batch_size": 256,
     "num_train_batches": 30
@@ -129,15 +127,15 @@ env_config = {  "env_name": "AgentSelectionEnv",
                 "test_set_path": os.path.abspath("test_sets_SML.pkl"),
                 "max_tasks_obs": 25,
                 "seed":BASE_SEED,
-          } 
+          }
 
 exp_config = {
   "algorithm": "PPO",
   "env_config":env_config,
   "ray_config": ray_config,
   "logdir": os.path.join("OUTPUT", __package__),
-  "evaluation_interval": 1000, # -> after how many iteration the evaluation is performed
-  "checkpoint_interval": 500, #-> after how many iterations an algorithm checkpoint should be saved
+  "evaluation_interval": 1000, # iterations between two evaluations
+  "checkpoint_interval": 500, # iterations between two checkpoints
   "evaluation_config":{
     "explore":False
   },
