@@ -57,7 +57,7 @@ PAIRS = {
 }
 RUN_PATTERN = re.compile(
     r"^(?P<mode>average-full|average-ring|rl4cc-fed|rl4cc-gossip)"
-    r"(?P<interval>\d+)(?P<variant>(?:-m\d+)?)(?P<tag>(?:-[a-z]+)?)"
+    r"(?P<interval>\d+)(?P<variant>(?:-m\d+)?(?:-avg)?)(?P<tag>(?:-[a-z]+)?)"
     r"_n(?P<clusters>\d+)_seed(?P<seed>\d+)$"
 )
 PACKAGE_OF = {

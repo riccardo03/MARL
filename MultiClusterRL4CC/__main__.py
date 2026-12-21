@@ -8,7 +8,8 @@ The RL4CC classes are used unchanged, with their default settings:
   - gossip (GossipTrainingExperiment): at the end of every round each cluster
     takes the mean of ``n_models_to_share`` neighbours drawn at random (RL4CC
     default: 1, so it takes the model of one random neighbour), on a fully
-    connected neighbourhood.
+    connected neighbourhood; with ``--merge-strategy average`` the cluster's
+    own model is part of the mean.
 
 A round lasts ``--average-interval`` training iterations, as the interval
 between two averages of MultiClusterQ ``--sharing average``; the algorithm is
@@ -32,6 +33,7 @@ from argparse import Namespace
 import numpy as np
 import ray
 import torch
+from RL4CC.experiments import gossip_train
 from RL4CC.experiments.federated_train import FederatedTrainingExperiment
 from RL4CC.experiments.gossip_train import GossipTrainingExperiment
 
@@ -76,6 +78,12 @@ def parse_args() -> argparse.Namespace:
                              "between two averages)")
     parser.add_argument("--n-models-to-share", type=int, default=None,
                         help="gossip only; default: the RL4CC default (1)")
+    parser.add_argument("--merge-strategy", choices=("overwrite", "average"),
+                        default=None,
+                        help="gossip only; overwrite: mean of the drawn "
+                             "neighbours; average: the cluster's own model "
+                             "is included in the mean; default: the RL4CC "
+                             "default (overwrite)")
     parser.add_argument("--episodes", type=int, default=20000,
                         help="training budget in episodes")
     parser.add_argument("--eval-every-episodes", type=int, default=2000)
@@ -105,6 +113,8 @@ def parse_args() -> argparse.Namespace:
         args.clusters = DEFAULT_CLUSTERS[args.protocol]
     if args.protocol != "gossip" and args.n_models_to_share is not None:
         parser.error("--n-models-to-share is a gossip option")
+    if args.protocol != "gossip" and args.merge_strategy is not None:
+        parser.error("--merge-strategy is a gossip option")
     return args
 
 
@@ -112,6 +122,8 @@ def run_name(args: argparse.Namespace) -> str:
     name = f"rl4cc-{PROTOCOLS[args.protocol][1]}{args.average_interval}"
     if args.n_models_to_share is not None:
         name += f"-m{args.n_models_to_share}"
+    if args.merge_strategy == "average":
+        name += "-avg"  # part of the variant in compare.py, not a tag
     if args.hparams or args.best_hparams:
         name += "-tuned"
     return f"{name}_n{args.clusters}_seed{args.seed}"
@@ -225,18 +237,31 @@ def build_exp_config(args: argparse.Namespace) -> dict:
         exp_config["exp_seed"] = args.seed
         if args.n_models_to_share is not None:
             exp_config["n_models_to_share"] = args.n_models_to_share
+        if args.merge_strategy is not None:
+            # Older versions of RL4CC ignore the option and overwrite.
+            if (args.merge_strategy != "overwrite"
+                    and not hasattr(gossip_train, "MERGE_STRATEGIES")):
+                raise SystemExit(
+                    f"--merge-strategy {args.merge_strategy}: not supported "
+                    f"by the installed RL4CC ({gossip_train.__file__}); "
+                    f"install a version with `merge_strategy`"
+                )
+            exp_config["merge_strategy"] = args.merge_strategy
     return exp_config
 
 
 def main():
     args = parse_args()
+    # Before seeding: ray.init() draws its ports from Python's global `random`,
+    # and draws again if a port is taken (parallel runs), which would change
+    # the random stream of training from run to run.
+    if not ray.is_initialized():
+        ray.init(num_cpus=2, include_dashboard=False)
     # Same seeding as `python -m MultiCluster`: training runs in this process.
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
     exp_config = build_exp_config(args)
-    if not ray.is_initialized():
-        ray.init(num_cpus=2, include_dashboard=False)
     experiment_class = PROTOCOLS[args.protocol][0]
     experiment_class(exp_config=exp_config).run()
 

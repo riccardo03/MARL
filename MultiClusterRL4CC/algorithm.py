@@ -31,13 +31,13 @@ import copy
 import numpy as np
 from ray.rllib.algorithms.registry import ALGORITHMS, ALGORITHMS_CLASS_TO_NAME
 from ray.rllib.utils.framework import try_import_torch
-from RL4CC.algorithms.generators.vdn_qmix_config_generator import (
-    _VDNQMIXConfigGeneratorBase,
-)
 from RL4CC.algorithms.generators_factory import ACGfactory
-from RL4CC.log_and_report.rl4cc_logger import Logger
 
-from MultiCluster.algorithms import MultiClusterQ, MultiClusterQConfig
+from MultiCluster.algorithms import (
+    MultiClusterQ,
+    MultiClusterQConfig,
+    MultiClusterQConfigGenerator,
+)
 
 torch, nn = try_import_torch()
 
@@ -94,18 +94,10 @@ class MultiClusterQRL4CC(MultiClusterQ):
                 })
 
 
-class MultiClusterQRL4CCConfigGenerator(_VDNQMIXConfigGeneratorBase):
+class MultiClusterQRL4CCConfigGenerator(MultiClusterQConfigGenerator):
     """RL4CC config generator for the algorithm name ``MultiClusterQRL4CC``."""
 
-    default_mixer = "vdn"
-
-    def __init__(
-        self, logger: Logger = Logger(name="RL4CC-AlgoConfigGenerator")
-    ):
-        super().__init__(logger)
-        self.algo = ALGORITHM_NAME
-        self.generate_default_config()
-        self.save_algo_methods_dict()
+    algo_name = ALGORITHM_NAME
 
 
 def _import_multi_cluster_q_rl4cc():

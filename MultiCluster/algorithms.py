@@ -26,6 +26,9 @@ import copy
 import numpy as np
 from ray.rllib.algorithms.registry import ALGORITHMS, ALGORITHMS_CLASS_TO_NAME
 from ray.rllib.utils.framework import try_import_torch
+from RL4CC.algorithms.generators.algo_config_generator import (
+    AlgoConfigGenerator,
+)
 from RL4CC.algorithms.generators.vdn_qmix_config_generator import (
     _VDNQMIXConfigGeneratorBase,
 )
@@ -357,17 +360,42 @@ class MultiClusterQ(VDNQMIX):
 
 
 class MultiClusterQConfigGenerator(_VDNQMIXConfigGeneratorBase):
-    """RL4CC config generator for the algorithm name ``MultiClusterQ``."""
+    """
+    RL4CC config generator for the algorithm name ``MultiClusterQ``
+    (``algo_name``, overridden by MultiClusterRL4CC).
+
+    The VDN/QMIX generator of RL4CC forbids ``episodes_per_iter``,
+    ``gradient_steps_per_iter`` and ``replay_buffer_capacity`` together with
+    ``batch_size``, and expects the episodes per iteration as
+    ``duration_per_worker``, which needs a fixed episode length (``min_time``,
+    ``max_time``, ``time_step`` of the environment). Here the episode length
+    varies and those keys are set directly, as in config.py.
+    """
 
     default_mixer = "vdn"
+    algo_name = ALGORITHM_NAME
 
     def __init__(
         self, logger: Logger = Logger(name="RL4CC-AlgoConfigGenerator")
     ):
         super().__init__(logger)
-        self.algo = ALGORITHM_NAME
+        # Back to the protected keys common to every RL4CC algorithm.
+        AlgoConfigGenerator.__init__(self, logger)
+        self.algo = self.algo_name
         self.generate_default_config()
         self.save_algo_methods_dict()
+
+    def count_sampled_steps(self, algo_config):
+        # In episodes: the number of steps per episode is not fixed.
+        episodes = algo_config.get("episodes_per_iter", 2)
+        self.logger.log(
+            f"{self.replace_tune_objects(episodes)} episode(s) collected "
+            f"per training iteration ({self.algo} local loop)",
+            1,
+        )
+        return self.ParameterDomain(
+            value=episodes, lower=episodes, upper=episodes
+        )
 
 
 def _import_multi_cluster_q():

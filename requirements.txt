@@ -77,7 +77,7 @@ ray==2.20.0
 referencing==0.36.2
 requests==2.32.3
 rich==14.0.0
-RL4CC @ git+https://github.com/FFede0/RL4CC.git@ef23febdefc49dc79db6841d4fee412c274f3a76
+RL4CC @ git+https://github.com/riccardo03/RL4CC.git@324c5cbc0bd710cf2e5f247116f03827f1255b6c
 rpds-py==0.23.1
 scikit-image==0.25.2
 scikit-learn==1.6.1

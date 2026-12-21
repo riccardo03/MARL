@@ -35,6 +35,8 @@ A RL4CC round lasts `--average-interval` training iterations (default 10), the i
 
 **Gossip is RL4CC's native protocol, with its defaults.** The neighbourhood is fully connected (the example of the RL4CC documentation) and `n_models_to_share` keeps its default, 1: at the end of every round each cluster **replaces** its model with the model of one neighbour drawn at random, its own model is not part of the mean, and a model no one draws is lost. The ring of MultiClusterQ averages each cluster with itself and its two neighbours, with weights 1/3, deterministically. The gossip pair therefore compares two protocols, not two implementations of one protocol: equal results are not expected, the test says how far apart they are. The only setting that is not RL4CC's default is the seed of the neighbour draws (`exp_seed`), set to `--seed`: with the default (4850) every seed would draw the same sequence of neighbours.
 
+`--merge-strategy average` (gossip only) includes the cluster's own model in the mean: with `--n-models-to-share 2` each cluster takes the mean of itself and two random neighbours, with weights 1/3 as in the ring, but with neighbours redrawn at every round. The default is RL4CC's, `overwrite`. The run name gets the suffix `-avg` (e.g. `rl4cc-gossip10-m2-avg_n8_seed28`). It needs a version of RL4CC with `merge_strategy`; with an older one, which would ignore the setting, the run stops with an error. `compare.py` accepts one variant per output root: use a separate `--output-root`.
+
 ## 2. Why a new algorithm class
 
 The RL4CC experiments aggregate from outside the algorithm: `algo.get_weights()` at the end of a round, `algo.set_weights()` at the start of the next. In MultiClusterQ (as in VDN/QMIX of RL4CC) the networks that act and learn are `self.q_nets`; the RLlib policies only hold a copy, overwritten from `q_nets` at the end of every iteration. With MultiClusterQ unchanged the aggregated weights reach only the copy and are overwritten after one iteration: the run would be independent Q-learning, without any error.
@@ -61,7 +63,7 @@ The first row is the evidence that the federated experiment of RL4CC and `--shar
 
 The last row: an evaluation draws from Python's global `random`, which MultiClusterQ also uses for exploration and minibatch sampling, and RL4CC evaluates at the end of every round (section 4). From the second round on, the two runs follow different random streams. The pilot restores `random` after every evaluation, in both runs, to compare the algorithms; the grid is never patched (`--no-isolate-eval-rng` reproduces the last row). After one round the weights are identical with or without the patch.
 
-`python -m MultiClusterRL4CC.pilot gossip --clusters 8` checks, for every round and cluster, that the aggregated weights are the mean of the sampled neighbours (who_receives_from_whom.json) and that they are neighbours.
+`python -m MultiClusterRL4CC.pilot gossip --clusters 8` checks, for every round and cluster, that the aggregated weights are the mean of the sampled neighbours (who_receives_from_whom.json) and that they are neighbours. With `--n-models-to-share 2 --merge-strategy average` it checks that the cluster itself is in the mean.
 
 ## 4. Differences that remain
 
@@ -122,6 +124,8 @@ SEEDS="28 29" CLUSTER_ENVS=Delayed_Reward ./run_rl4cc.sh rl4cc-fed
 
 # one run
 python -m MultiClusterRL4CC --protocol gossip --clusters 8 --seed 28
+python -m MultiClusterRL4CC --protocol gossip --clusters 8 --seed 28 \
+    --n-models-to-share 2 --merge-strategy average --output-root OUTPUT_RL4CC_AVG
 
 # equivalence test and curves -> OUTPUT_RL4CC/MultiClusterRL4CC/comparison[_tuned]/
 python -m MultiClusterRL4CC.compare

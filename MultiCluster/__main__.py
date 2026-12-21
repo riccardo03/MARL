@@ -156,6 +156,15 @@ def main():
     hparams = load_hparams(args)
     if "average_interval" in hparams:
         args.average_interval = int(hparams["average_interval"])
+    # One local Ray instance per run, and many runs share the machine: left
+    # to RLlib, ray.init() reserves every core and pre-starts one idle worker
+    # process per core (48 per run). Training and evaluation run in this
+    # process (no rollout or evaluation workers), so 2 CPUs are enough.
+    # Before seeding: ray.init() draws its ports from Python's global `random`,
+    # and draws again if a port is taken (parallel runs), which would change
+    # the random stream of training from run to run.
+    if not ray.is_initialized():
+        ray.init(num_cpus=2, include_dashboard=False)
     # Training runs in this process (no rollout workers): seeding here makes
     # network initialisation, exploration and minibatch sampling depend on
     # --seed, not only the environment data.
@@ -262,12 +271,6 @@ def main():
         "checkpoint_interval": args.checkpoint_interval,
         "stopping_criteria": {"max_iterations": args.iterations},
     }
-    # One local Ray instance per run, and many runs share the machine: left
-    # to RLlib, ray.init() reserves every core and pre-starts one idle worker
-    # process per core (48 per run). Training and evaluation run in this
-    # process (no rollout or evaluation workers), so 2 CPUs are enough.
-    if not ray.is_initialized():
-        ray.init(num_cpus=2, include_dashboard=False)
     TrainingExperiment(exp_config=exp_config).run()
 
 
