@@ -6,16 +6,20 @@
 #   federated:  python -m MultiClusterRL4CC --protocol federated  (4 clusters)
 #               python -m MultiCluster --sharing average --average-topology full
 #   gossip:     python -m MultiClusterRL4CC --protocol gossip     (8 clusters)
+#               the same with --n-models-to-share 2 --merge-strategy average
+#               (each cluster and two random neighbours)
 #               python -m MultiCluster --sharing average --average-topology ring
 # Output: OUTPUT_RL4CC/{MultiClusterRL4CC,MultiCluster}/<cluster_env>/<run>/
 #         (separate from OUTPUT/, the runs of run_multicluster.sh)
 # Logs:   logs/MultiClusterRL4CC/<cluster_env>_<run>.log
-# Usage:  ./run_rl4cc.sh                     (whole grid: 2 envs x 4 x seeds)
+# Usage:  ./run_rl4cc.sh                     (whole grid: 2 envs x 5 x seeds)
 #         ./run_rl4cc.sh rl4cc-gossip        (only runs whose name matches)
+#         ./run_rl4cc.sh 'm2-avg|average-ring'
+#                                            (gossip average and its reference)
 #         HPARAMS=OUTPUT_TUNE/best_hparams.json ./run_rl4cc.sh
 #                                            (tuned: average-full for the
 #                                             federated pair, average-ring
-#                                             for the gossip pair)
+#                                             for the gossip runs)
 # Then:   .venv/bin/python -m MultiClusterRL4CC.compare [--tag tuned]
 # Jobs are started with nohup, so they survive the SSH session closing.
 
@@ -42,6 +46,7 @@ VARIANTS=(
   "rl4cc-fed|$FED_CLUSTERS|-m MultiClusterRL4CC --protocol federated"
   "average-ring|$GOSSIP_CLUSTERS|-m MultiCluster --sharing average --average-topology ring"
   "rl4cc-gossip|$GOSSIP_CLUSTERS|-m MultiClusterRL4CC --protocol gossip"
+  "rl4cc-gossip-m2-avg|$GOSSIP_CLUSTERS|-m MultiClusterRL4CC --protocol gossip --n-models-to-share 2 --merge-strategy average"
 )
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 

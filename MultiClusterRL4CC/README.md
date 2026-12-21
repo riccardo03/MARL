@@ -30,12 +30,13 @@ Contents:
 |---|---|---|---|---|
 | federated | `FederatedTrainingExperiment` | `--sharing average --average-topology full` | 4 | Yes: every cluster receives the mean of all |
 | gossip | `GossipTrainingExperiment` | `--sharing average --average-topology ring` | 8 | No, see below |
+| gossip-average | `GossipTrainingExperiment`, `--n-models-to-share 2 --merge-strategy average` | `--sharing average --average-topology ring` | 8 | No: same weights (1/3), but random neighbours |
 
 A RL4CC round lasts `--average-interval` training iterations (default 10), the interval between two averages of MultiClusterQ: 20,000 episodes = 5,000 iterations = 500 rounds.
 
 **Gossip is RL4CC's native protocol, with its defaults.** The neighbourhood is fully connected (the example of the RL4CC documentation) and `n_models_to_share` keeps its default, 1: at the end of every round each cluster **replaces** its model with the model of one neighbour drawn at random, its own model is not part of the mean, and a model no one draws is lost. The ring of MultiClusterQ averages each cluster with itself and its two neighbours, with weights 1/3, deterministically. The gossip pair therefore compares two protocols, not two implementations of one protocol: equal results are not expected, the test says how far apart they are. The only setting that is not RL4CC's default is the seed of the neighbour draws (`exp_seed`), set to `--seed`: with the default (4850) every seed would draw the same sequence of neighbours.
 
-`--merge-strategy average` (gossip only) includes the cluster's own model in the mean: with `--n-models-to-share 2` each cluster takes the mean of itself and two random neighbours, with weights 1/3 as in the ring, but with neighbours redrawn at every round. The default is RL4CC's, `overwrite`. The run name gets the suffix `-avg` (e.g. `rl4cc-gossip10-m2-avg_n8_seed28`). It needs a version of RL4CC with `merge_strategy`; with an older one, which would ignore the setting, the run stops with an error. `compare.py` accepts one variant per output root: use a separate `--output-root`.
+`--merge-strategy average` (gossip only) includes the cluster's own model in the mean: with `--n-models-to-share 2` each cluster takes the mean of itself and two random neighbours, with weights 1/3 as in the ring, but with neighbours redrawn at every round. The default is RL4CC's, `overwrite`. The run name gets the suffix `-avg` (e.g. `rl4cc-gossip10-m2-avg_n8_seed28`). It needs a version of RL4CC with `merge_strategy`; with an older one, which would ignore the setting, the run stops with an error. The grid includes this variant with two neighbours, and `compare.py` compares it with the ring as a third pair (`gossip-average`).
 
 ## 2. Why a new algorithm class
 
@@ -117,7 +118,7 @@ From the repository root:
 python -m MultiClusterRL4CC.pilot federated --control
 python -m MultiClusterRL4CC.pilot gossip --clusters 8
 
-# grid: 2 environments x 10 seeds x {rl4cc-fed, average-full, rl4cc-gossip, average-ring}
+# grid: 2 environments x 10 seeds x {rl4cc-fed, average-full, rl4cc-gossip, rl4cc-gossip-m2-avg, average-ring}
 ./run_rl4cc.sh
 HPARAMS=OUTPUT_TUNE/best_hparams.json ./run_rl4cc.sh     # tuned
 SEEDS="28 29" CLUSTER_ENVS=Delayed_Reward ./run_rl4cc.sh rl4cc-fed
@@ -125,7 +126,7 @@ SEEDS="28 29" CLUSTER_ENVS=Delayed_Reward ./run_rl4cc.sh rl4cc-fed
 # one run
 python -m MultiClusterRL4CC --protocol gossip --clusters 8 --seed 28
 python -m MultiClusterRL4CC --protocol gossip --clusters 8 --seed 28 \
-    --n-models-to-share 2 --merge-strategy average --output-root OUTPUT_RL4CC_AVG
+    --n-models-to-share 2 --merge-strategy average
 
 # equivalence test and curves -> OUTPUT_RL4CC/MultiClusterRL4CC/comparison[_tuned]/
 python -m MultiClusterRL4CC.compare

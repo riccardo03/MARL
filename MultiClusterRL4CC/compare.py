@@ -5,7 +5,9 @@ MultiClusterQ?
 Pairs compared, per cluster environment (runs of run_rl4cc.sh):
   - federated: rl4cc-fed<K>_n4    vs  average-full<K>_n4  (same protocol);
   - gossip:    rl4cc-gossip<K>_n8 vs  average-ring<K>_n8  (RL4CC native
-               gossip, one random neighbour, vs the deterministic ring).
+               gossip, one random neighbour, vs the deterministic ring);
+  - gossip-average: rl4cc-gossip<K>-m2-avg_n8 vs average-ring<K>_n8 (each
+               cluster and two random neighbours, vs the ring).
 
 Endpoints, one value per run:
   - eval:  evaluation min-accuracy on the test set (a violated workflow
@@ -54,6 +56,9 @@ PAIRS = {
                   "federated: RL4CC vs MultiClusterQ average-full"),
     "gossip": ("average-ring", "rl4cc-gossip",
                "gossip: RL4CC native vs MultiClusterQ average-ring"),
+    "gossip-average": ("average-ring", "rl4cc-gossip-avg",
+                       "gossip: RL4CC merge_strategy=average vs "
+                       "MultiClusterQ average-ring"),
 }
 RUN_PATTERN = re.compile(
     r"^(?P<mode>average-full|average-ring|rl4cc-fed|rl4cc-gossip)"
@@ -63,6 +68,8 @@ RUN_PATTERN = re.compile(
 PACKAGE_OF = {
     "average-full": "MultiCluster", "average-ring": "MultiCluster",
     "rl4cc-fed": "MultiClusterRL4CC", "rl4cc-gossip": "MultiClusterRL4CC",
+    # rl4cc-gossip runs with --merge-strategy average
+    "rl4cc-gossip-avg": "MultiClusterRL4CC",
 }
 TRAIN_COLUMN = "custom_metrics/train_min_accuracy_mean"
 ALPHA = 0.05
@@ -77,7 +84,10 @@ def find_runs(root: str, cluster_env: str, mode: str, tag: str) -> dict:
     pattern = os.path.join(root, PACKAGE_OF[mode], cluster_env, "*")
     for run_dir in sorted(glob.glob(pattern)):
         match = RUN_PATTERN.match(os.path.basename(run_dir))
-        if not match or match["mode"] != mode:
+        if not match:
+            continue
+        average = "-avg" if match["variant"].endswith("-avg") else ""
+        if match["mode"] + average != mode:
             continue
         if match["tag"] != (f"-{tag}" if tag else ""):
             continue
