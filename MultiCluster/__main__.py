@@ -49,8 +49,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sharing", choices=SHARING_MODES, default="none")
     parser.add_argument("--mixer", choices=("vdn", "qmix"), default="vdn",
                         help="used only with --sharing mixer")
-    parser.add_argument("--average-interval", type=int, default=10,
-                        help="iterations between weight averages")
+    parser.add_argument("--average-interval", type=int, default=None,
+                        help="iterations between weight averages (default: "
+                             "the tuned value with --best-hparams/--hparams, "
+                             "else 10; when given, it replaces the tuned "
+                             "value)")
     parser.add_argument("--average-topology", choices=AVERAGE_TOPOLOGIES,
                         default="full")
     parser.add_argument("--replay-capacity", type=int, default=None,
@@ -58,12 +61,12 @@ def parse_args() -> argparse.Namespace:
                              "TRAINING_CONFIG)")
     parser.add_argument("--double-q", action="store_true",
                         help="Double DQN target (every sharing mode)")
-    parser.add_argument("--cluster-done", action=argparse.BooleanOptionalAction,
-                        default=True,
+    parser.add_argument("--mask-inactive-agents",
+                        action=argparse.BooleanOptionalAction, default=True,
                         help="per-cluster terminal transitions, no-op steps "
                              "left out of the loss and, with a mixer, out of "
-                             "Q_tot (default); --no-cluster-done uses the "
-                             "episode-wide done flag")
+                             "Q_tot (default); --no-mask-inactive-agents "
+                             "uses the episode-wide done flag")
     parser.add_argument("--cluster-env", choices=tuple(CLUSTER_ENVS),
                         default="Combined_Reward")
     parser.add_argument("--clusters", type=int, default=2)
@@ -145,8 +148,8 @@ def run_name(args: argparse.Namespace) -> str:
             sharing += f"-buf{args.replay_capacity // 1000}k"
         if args.double_q:
             sharing += "-ddqn"
-        if not args.cluster_done:
-            sharing += "-nocdone"
+        if not args.mask_inactive_agents:
+            sharing += "-nocdone"  # from cluster_done, its former name
     if args.hparams or args.best_hparams:
         sharing += "-tuned"
     return f"{sharing}_n{args.clusters}_seed{args.seed}"
@@ -154,9 +157,15 @@ def run_name(args: argparse.Namespace) -> str:
 
 def main():
     args = parse_args()
-    hparams = load_hparams(args)
-    if "average_interval" in hparams:
-        args.average_interval = int(hparams["average_interval"])
+    hparams = dict(load_hparams(args))
+    # --average-interval, when given, replaces the tuned value (removed from
+    # hparams, which would otherwise overwrite it in the training config).
+    tuned_interval = hparams.pop("average_interval", None)
+    if args.average_interval is None:
+        args.average_interval = int(tuned_interval or 10)
+    elif tuned_interval is not None:
+        print(f"[MultiCluster] --average-interval {args.average_interval} "
+              f"replaces the tuned value {tuned_interval}", flush=True)
     # One local Ray instance per run, and many runs share the machine: left
     # to RLlib, ray.init() reserves every core and pre-starts one idle worker
     # process per core (48 per run). Training and evaluation run in this
@@ -206,7 +215,7 @@ def main():
             "average_interval": args.average_interval,
             "average_topology": args.average_topology,
             "double_q": args.double_q,
-            "cluster_done": args.cluster_done,
+            "mask_inactive_agents": args.mask_inactive_agents,
         }
         if args.replay_capacity is not None:
             training_config["replay_buffer_capacity"] = args.replay_capacity

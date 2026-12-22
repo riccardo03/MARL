@@ -62,7 +62,7 @@ LABELS = {
     "params-nocdone": "shared network, episode-wide done",
 }
 # Diagnostic variants of "params" (run with --replay-capacity, --double-q,
-# --no-cluster-done); "params" itself is the first, reference series.
+# --no-mask-inactive-agents); "params" itself is the first, reference series.
 VARIANT_MODES = ["params", "params-buf400k", "params-ddqn", "params-nocdone"]
 # Color of the n-th mode of a figure.
 COLORS = [

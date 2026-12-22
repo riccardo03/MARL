@@ -8,8 +8,11 @@ The RL4CC classes are used unchanged, with their default settings:
   - gossip (GossipTrainingExperiment): at the end of every round each cluster
     takes the mean of ``n_models_to_share`` neighbours drawn at random (RL4CC
     default: 1, so it takes the model of one random neighbour), on a fully
-    connected neighbourhood; with ``--merge-strategy average`` the cluster's
-    own model is part of the mean.
+    connected neighbourhood (``--neighborhood full``, default) or on the ring
+    of MultiClusterQ (``--neighborhood ring``: neighbours k-1 and k+1); with
+    ``--merge-strategy average`` the cluster's own model is part of the mean.
+    On the ring, ``--n-models-to-share 2 --merge-strategy average`` is the
+    averaging of MultiClusterQ ``--average-topology ring``.
 
 A round lasts ``--average-interval`` training iterations, as the interval
 between two averages of MultiClusterQ ``--sharing average``; the algorithm is
@@ -20,6 +23,8 @@ Usage (from the repository root):
     python -m MultiClusterRL4CC --protocol federated --clusters 4 --seed 28
     python -m MultiClusterRL4CC --protocol gossip --clusters 8 --seed 28 \
         --best-hparams OUTPUT_TUNE/best_hparams.json
+    python -m MultiClusterRL4CC --protocol gossip --clusters 8 --seed 28 \
+        --neighborhood ring --n-models-to-share 2 --merge-strategy average
 
 Output: <output-root>/MultiClusterRL4CC/<cluster_env>/<run name>/
 """
@@ -55,6 +60,7 @@ PROTOCOLS = {
     "federated": (FederatedTrainingExperiment, "fed", "average-full"),
     "gossip": (GossipTrainingExperiment, "gossip", "average-ring"),
 }
+NEIGHBORHOODS = ("full", "ring")
 # Same numbers of clusters as the MultiClusterQ averaging runs
 # (run_multicluster.sh): 4 for full averaging, 8 for gossip.
 DEFAULT_CLUSTERS = {"federated": 4, "gossip": 8}
@@ -73,9 +79,11 @@ def parse_args() -> argparse.Namespace:
                         help="training problems, initialisation, "
                              "exploration, sampling and, for gossip, the "
                              "draw of the neighbours")
-    parser.add_argument("--average-interval", type=int, default=10,
+    parser.add_argument("--average-interval", type=int, default=None,
                         help="training iterations per round (the interval "
-                             "between two averages)")
+                             "between two averages; default: the tuned value "
+                             "with --best-hparams/--hparams, else 10; when "
+                             "given, it replaces the tuned value)")
     parser.add_argument("--n-models-to-share", type=int, default=None,
                         help="gossip only; default: the RL4CC default (1)")
     parser.add_argument("--merge-strategy", choices=("overwrite", "average"),
@@ -84,6 +92,11 @@ def parse_args() -> argparse.Namespace:
                              "neighbours; average: the cluster's own model "
                              "is included in the mean; default: the RL4CC "
                              "default (overwrite)")
+    parser.add_argument("--neighborhood", choices=NEIGHBORHOODS,
+                        default=None,
+                        help="gossip only: full (default, every other "
+                             "cluster) or ring (clusters k-1 and k+1, the "
+                             "ring of MultiClusterQ --average-topology ring)")
     parser.add_argument("--episodes", type=int, default=20000,
                         help="training budget in episodes")
     parser.add_argument("--eval-every-episodes", type=int, default=2000)
@@ -115,11 +128,33 @@ def parse_args() -> argparse.Namespace:
         parser.error("--n-models-to-share is a gossip option")
     if args.protocol != "gossip" and args.merge_strategy is not None:
         parser.error("--merge-strategy is a gossip option")
+    if args.protocol != "gossip" and args.neighborhood is not None:
+        parser.error("--neighborhood is a gossip option")
     return args
+
+
+def neighborhood(agents: list, topology: str) -> dict:
+    """Neighbours of every cluster, as GossipTrainingExperiment reads them.
+
+    full: every other cluster, as the example of the RL4CC documentation;
+    ring: clusters k-1 and k+1 (modulo n), the neighbours of cluster k in
+          MultiClusterQ ``--average-topology ring`` (one neighbour with 2
+          clusters).
+    """
+    n = len(agents)
+    if topology == "full":
+        return {agent: [other for other in agents if other != agent]
+                for agent in agents}
+    return {
+        agents[k]: [agents[j] for j in sorted({(k - 1) % n, (k + 1) % n} - {k})]
+        for k in range(n)
+    }
 
 
 def run_name(args: argparse.Namespace) -> str:
     name = f"rl4cc-{PROTOCOLS[args.protocol][1]}{args.average_interval}"
+    if args.neighborhood == "ring":
+        name += "-ring"  # part of the variant in compare.py, not a tag
     if args.n_models_to_share is not None:
         name += f"-m{args.n_models_to_share}"
     if args.merge_strategy == "average":
@@ -140,9 +175,13 @@ def tuned_hparams(args: argparse.Namespace) -> dict:
 
 
 def build_exp_config(args: argparse.Namespace) -> dict:
-    hparams = tuned_hparams(args)
-    if "average_interval" in hparams:
-        args.average_interval = int(hparams.pop("average_interval"))
+    hparams = dict(tuned_hparams(args))
+    tuned_interval = hparams.pop("average_interval", None)
+    if args.average_interval is None:
+        args.average_interval = int(tuned_interval or 10)
+    elif tuned_interval is not None:
+        print(f"[MultiClusterRL4CC] --average-interval {args.average_interval} "
+              f"replaces the tuned value {tuned_interval}", flush=True)
     agents = [f"cluster_{k}" for k in range(args.clusters)]
     eval_episodes = args.eval_episodes or TEST_SET_SIZE // args.clusters
 
@@ -155,11 +194,8 @@ def build_exp_config(args: argparse.Namespace) -> dict:
         **CLUSTER_ENV_CONFIG,
     }
     if args.protocol == "gossip":
-        # Fully connected, as the example of the RL4CC documentation.
-        env_config["neighborhood"] = {
-            agent: [other for other in agents if other != agent]
-            for agent in agents
-        }
+        env_config["neighborhood"] = neighborhood(
+            agents, args.neighborhood or "full")
     if args.eval_set == "validation":
         env_config["test_set_path"] = VALIDATION_SET_PATH
     if args.no_pyomo:
@@ -167,7 +203,10 @@ def build_exp_config(args: argparse.Namespace) -> dict:
 
     # MultiClusterQ defaults with sharing="none": the experiment does the
     # sharing. Same handling of the tuned hyperparameters as MultiCluster.
-    training_config = {**TRAINING_CONFIG, "sharing": "none", "mixer": "vdn"}
+    training_config = {
+        **TRAINING_CONFIG, "sharing": "none", "mixer": "vdn",
+        "mask_inactive_agents": True,
+    }
     model = {**training_config["model"], **hparams.pop("model", {})}
     training_config.update(hparams)
     training_config["model"] = model

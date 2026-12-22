@@ -16,7 +16,10 @@ gossip: one run of GossipTrainingExperiment; for every round and cluster the
 aggregated weights must be those of the neighbour it received from
 (who_receives_from_whom.json) and that neighbour must be one of its own. With
 ``--merge-strategy average``, they must be the mean of the cluster's own
-weights and of those it received.
+weights and of those it received. With ``--neighborhood ring
+--n-models-to-share 2 --merge-strategy average``, every cluster must also
+average exactly the group of MultiClusterQ ``--average-topology ring``
+(itself and clusters k-1, k+1).
 
 Evaluations draw from Python's global `random`, which MultiClusterQ also uses
 for exploration and minibatch sampling, and FederatedTrainingExperiment
@@ -83,6 +86,7 @@ def main_args(args, protocol: str, run_name: str) -> argparse.Namespace:
         average_interval=args.average_interval,
         n_models_to_share=args.n_models_to_share,
         merge_strategy=args.merge_strategy,
+        neighborhood=args.neighborhood,
         episodes=args.rounds * args.average_interval * 4,
         # One evaluation at the end of the reference run; the RL4CC
         # experiments evaluate at the end of every round anyway.
@@ -181,6 +185,12 @@ def gossip(args) -> bool:
     _, logdir = run(GossipTrainingExperiment, config, args.seed)
     neighborhood = config["env_config"]["neighborhood"]
     own_model = args.merge_strategy == "average"
+    # On the ring, with both neighbours and the cluster's own model, the
+    # merge is the averaging of MultiClusterQ --average-topology ring.
+    ring_average = (args.neighborhood == "ring" and own_model
+                    and args.n_models_to_share == 2)
+    agents = sorted(neighborhood, key=lambda a: int(a.rsplit("_", 1)[1]))
+    n = len(agents)
     ok = True
     for k in range(1, args.rounds + 1):
         folder = os.path.join(logdir, "federation_folder", f"round_{k}")
@@ -201,10 +211,16 @@ def gossip(args) -> bool:
                 for key, value in expected.items()
             )
             valid = set(senders) <= set(neighborhood[agent])
+            if ring_average:
+                i = agents.index(agent)
+                ring_group = {agents[(i - 1) % n], agent, agents[(i + 1) % n]}
+                valid &= set(merged) == ring_group
             ok &= diff <= TOLERANCE and valid
         print(f"[pilot] gossip round {k}: {pairs}")
     expected_mean = ("the cluster itself and the sampled neighbours"
                      if own_model else "the sampled neighbours")
+    if ring_average:
+        expected_mean += " (= MultiClusterQ ring group k-1, k, k+1)"
     print(f"\n[pilot] gossip: aggregated weights "
           f"{f'= mean of {expected_mean}' if ok else 'WRONG'}")
     report_sizes(logdir)
@@ -223,6 +239,9 @@ def main():
     parser.add_argument("--n-models-to-share", type=int, default=None,
                         help="gossip only, as in python -m MultiClusterRL4CC")
     parser.add_argument("--merge-strategy", choices=("overwrite", "average"),
+                        default=None,
+                        help="gossip only, as in python -m MultiClusterRL4CC")
+    parser.add_argument("--neighborhood", choices=("full", "ring"),
                         default=None,
                         help="gossip only, as in python -m MultiClusterRL4CC")
     parser.add_argument("--control", action="store_true",

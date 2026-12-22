@@ -44,6 +44,19 @@ SHARING_MODES = ("none", "params", "buffer", "average", "mixer")
 AVERAGE_TOPOLOGIES = ("full", "ring")
 
 
+def _rename_cluster_done(params: dict) -> dict:
+    """
+    Copy of ``params`` with ``cluster_done``, the former name of
+    ``mask_inactive_agents``, converted. The old name wins if both are there:
+    in the runs that have both, ``mask_inactive_agents`` is only the default
+    of RL4CC, which was not used.
+    """
+    params = dict(params)
+    if "cluster_done" in params:
+        params["mask_inactive_agents"] = params.pop("cluster_done")
+    return params
+
+
 class MultiClusterQConfig(VDNQMIXConfig):
     def __init__(self, algo_class=None):
         super().__init__(algo_class=algo_class or MultiClusterQ)
@@ -53,11 +66,17 @@ class MultiClusterQConfig(VDNQMIXConfig):
         # Both options apply to every sharing mode, mixer included.
         # double_q: Double DQN target (the online networks pick the next
         # actions, the target networks evaluate them).
-        # cluster_done: a cluster's last transition is terminal and the no-op
-        # steps after it are left out of the loss (masked out of Q_tot with a
-        # mixer); otherwise every transition uses the episode-wide done flag.
+        # mask_inactive_agents: the VDN/QMIX option of RL4CC, extended to the
+        # modes without a mixer and on by default (off in RL4CC). A cluster's
+        # last transition is terminal and the no-op steps after it are left
+        # out of the loss (masked out of Q_tot with a mixer); otherwise every
+        # transition uses the episode-wide done flag.
         self.double_q = False
-        self.cluster_done = True
+        self.mask_inactive_agents = True
+
+    def __setstate__(self, state):
+        # Checkpoints saved when the option was called cluster_done.
+        self.__dict__.update(_rename_cluster_done(state))
 
     def training(
         self,
@@ -73,8 +92,8 @@ class MultiClusterQConfig(VDNQMIXConfig):
             self.sharing = sharing
         if double_q is not None:
             self.double_q = double_q
-        if cluster_done is not None:
-            self.cluster_done = cluster_done
+        if cluster_done is not None:  # former name of mask_inactive_agents
+            kwargs["mask_inactive_agents"] = cluster_done
         if average_interval is not None:
             self.average_interval = average_interval
         if average_topology is not None:
@@ -105,8 +124,9 @@ class MultiClusterQ(VDNQMIX):
     """
     Same training loop as VDN/QMIX (`VDNQMIX.training_step`). Overridden:
     network construction ("params"), episode collection (per-cluster
-    rewards, done flags and masks), the TD update of every mode (Double DQN
-    and per-cluster termination) and weight averaging.
+    rewards), the TD update of the modes without a mixer and of VDN/QMIX with
+    Double DQN, and weight averaging. The done flags and masks of the clusters
+    that finish early come from `VDNQMIX._agent_masks` in every mode.
     """
 
     @classmethod
@@ -127,7 +147,8 @@ class MultiClusterQ(VDNQMIX):
         cfg = self.config
         print(f"[MultiClusterQ] sharing={cfg.sharing} "
               f"replay_buffer_capacity={cfg.replay_buffer_capacity} "
-              f"double_q={cfg.double_q} cluster_done={cfg.cluster_done}",
+              f"double_q={cfg.double_q} "
+              f"mask_inactive_agents={cfg.mask_inactive_agents}",
               flush=True)
         if self.config.sharing == "params":
             # Every cluster uses (and trains) the first agent's network.
@@ -185,22 +206,10 @@ class MultiClusterQ(VDNQMIX):
                 [action_dict[agent] for agent in self._agents],
                 dtype=np.int64,
             )
-            if self.config.cluster_done:
-                # A cluster's transition ends it when the cluster stops being
-                # active; steps taken while it was already inactive are
-                # no-ops and get no weight in the loss.
-                still_active = np.array([
-                    bool(infos[agent].get("active", not done))
-                    for agent in self._agents
-                ])
-                dones = (active & ~still_active) | done
-                weights = active.copy()
-                active = active & still_active
-            else:
-                dones = np.full(self._n_agents, done)
-                weights = np.ones(self._n_agents, dtype=bool)
-            dones = dones.astype(np.float32)
-            weights = weights.astype(np.float32)
+            # With mask_inactive_agents, a cluster's transition ends it when
+            # the cluster stops being active; steps taken while it was already
+            # inactive are no-ops and get no weight in the loss.
+            dones, weights, active = self._agent_masks(infos, active, done)
             if self._uses_mixer:
                 # VDNQMIX transition format, with the team reward defined on
                 # the learning side as the sum of cluster rewards, plus the
@@ -247,10 +256,14 @@ class MultiClusterQ(VDNQMIX):
         return float(loss.item())
 
     def _train_step(self):
-        if self._uses_mixer:
-            return self._mixer_train_step()
-
         cfg = self.config
+        if self._uses_mixer:
+            # RL4CC's update has no Double DQN.
+            return (
+                self._mixer_double_q_train_step() if cfg.double_q
+                else super()._train_step()
+            )
+
         obs, actions, rewards, next_obs, dones, weights = (
             torch.as_tensor(x, device=self._device)
             for x in self._buffer.sample(cfg.train_batch_size)
@@ -272,7 +285,7 @@ class MultiClusterQ(VDNQMIX):
             with torch.no_grad():
                 next_v = self._next_values(net, target_net, next_o)
                 target = r + float(cfg.gamma) * (1.0 - d) * next_v
-            if cfg.cluster_done:
+            if cfg.mask_inactive_agents:
                 # Weighted mean over the steps where the cluster was active;
                 # a batch made only of no-op steps contributes nothing.
                 losses.append(
@@ -287,11 +300,8 @@ class MultiClusterQ(VDNQMIX):
             torch.stack(losses).mean(), self.q_nets.parameters()
         )
 
-    def _mixer_train_step(self):
-        """
-        VDN/QMIX update. With both options off it computes the same loss as
-        `VDNQMIX._train_step`.
-        """
+    def _mixer_double_q_train_step(self):
+        """`VDNQMIX._train_step` (masks included) with Double DQN targets."""
         cfg = self.config
         (obs, actions, rewards, next_obs, states, next_states, done,
          dones, weights) = (
@@ -309,7 +319,7 @@ class MultiClusterQ(VDNQMIX):
                     zip(self.q_nets, self.target_q_nets)
                 )
             ], dim=1)
-        if cfg.cluster_done:
+        if cfg.mask_inactive_agents:
             # A cluster enters the mixer with Q = 0 at the steps where it
             # was already inactive (no gradient, no max over no-op actions)
             # and bootstraps from 0 after its own last transition. With VDN
@@ -384,6 +394,16 @@ class MultiClusterQConfigGenerator(_VDNQMIXConfigGeneratorBase):
         self.algo = self.algo_name
         self.generate_default_config()
         self.save_algo_methods_dict()
+
+    def process_config_parameters(self, ray_config, *args, **kwargs):
+        # On unless the configuration says otherwise: the generator of RL4CC
+        # would set the missing option to False.
+        ray_config = dict(ray_config or {})
+        ray_config["training"] = {
+            "mask_inactive_agents": True,
+            **_rename_cluster_done(ray_config.get("training") or {}),
+        }
+        return super().process_config_parameters(ray_config, *args, **kwargs)
 
     def count_sampled_steps(self, algo_config):
         # In episodes: the number of steps per episode is not fixed.

@@ -92,7 +92,9 @@ With only an episode-wide `done` flag (0 0 0 0 1), this harms learning in two wa
 1. **A bootstraps past its own end.** The target is `reward + gamma * (1 - done) * max Q(next)`. At step 3 A has `done = 0`, so its target includes the estimated value of the frozen state. The true value is 0, but the network does not know it, and the error propagates to the earlier steps.
 2. **A disturbs B.** VDN and QMIX combine the values into one `Q_tot` with one loss. An error in A's estimate while A is idle also changes the update of B's network. In IQL the error stays inside A.
 
-### The solution: `cluster_done`
+### The solution: `mask_inactive_agents`
+
+This is the option of the same name in RL4CC, called `cluster_done` here before RL4CC had it. RL4CC provides it for VDN and QMIX only, off by default; `MultiClusterQ` extends it to the modes without a mixer and turns it on by default. Configurations and checkpoints saved with the old name are still read, and converted.
 
 Two values are stored per cluster at every step:
 
@@ -118,11 +120,11 @@ Example with VDN at step 4 (invented numbers, `gamma = 1`):
 | | Q_A | Q_B | Q_tot | reward | next Q_A | next Q_B | target | error |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Episode-wide `done` | 2 | 5 | 7 | 1 | 3 | 4.5 | 8.5 | **1.5** |
-| `cluster_done` | 0 | 5 | 5 | 1 | 0 | 4.5 | 5.5 | **0.5** |
+| `mask_inactive_agents` | 0 | 5 | 5 | 1 | 0 | 4.5 | 5.5 | **0.5** |
 
 B's own error is 0.5. Without the correction, B's network is updated with an error of 1.5, and the difference comes only from A.
 
-The option applies to every `MultiClusterQ` mode and is on by default (`--no-cluster-done` disables it). If only IQL had it, an advantage over VDN/QMIX could come from the cleaner handling of the end of a workflow rather than from the algorithm.
+The option applies to every `MultiClusterQ` mode and is on by default (`--no-mask-inactive-agents` disables it). If only IQL had it, an advantage over VDN/QMIX could come from the cleaner handling of the end of a workflow rather than from the algorithm.
 
 ### Where the information is stored
 
@@ -131,9 +133,9 @@ The option applies to every `MultiClusterQ` mode and is on by default (`--no-clu
 | Level | Role | Code |
 |---|---|---|
 | Environment | Knows which clusters are active **now** and reports it in `infos[agent]["active"]` | `MultiClusterEnv.step` |
-| Episode collection | Computes `dones` and `weights` from `active` | `MultiClusterQ._run_episode` |
+| Episode collection | Computes `dones` and `weights` from `active` | `VDNQMIX._agent_masks` (RL4CC), called by `MultiClusterQ._run_episode` |
 | Replay buffer | Stores them with the rest of the transition | `self._buffer.push(...)` |
-| Training | Uses them in the loss | `_train_step`, `_mixer_train_step` |
+| Training | Uses them in the loss | VDN/QMIX: `VDNQMIX._train_step` (RL4CC), or `_mixer_double_q_train_step` with Double DQN; other modes: `MultiClusterQ._train_step` |
 
 Training samples random steps from past episodes. The environment keeps only the current value of `active`, overwritten at every step, so it can no longer tell whether a cluster was active in a past step.
 
@@ -219,7 +221,7 @@ Runs are saved in `OUTPUT/MultiCluster/<cluster_env>/<run name>/`. The name is `
 |---|---|
 | `-buf400k` | Replay buffer size set with `--replay-capacity` |
 | `-ddqn` | `--double-q` |
-| `-nocdone` | `--no-cluster-done` |
+| `-nocdone` | `--no-mask-inactive-agents` |
 | `-tuned` | Hyperparameters from `--hparams` or `--best-hparams` |
 
 **CPU or GPU.** The grid runs on the CPU by default, one core per run. The networks are small: with 4 clusters on an A40, a single MultiClusterQ run is about 20% faster on the GPU, but 21 runs sharing it are about twice as slow as on the CPU. PPO is slower on the GPU even alone.
@@ -240,6 +242,7 @@ Runs are saved in `OUTPUT/MultiCluster/<cluster_env>/<run name>/`. The name is `
 | 2026-12-09 | `ad6d728` | Optuna search and separate validation set | Compare each mode with suitable hyperparameters, without using the test set |
 | 2026-12-09 | `ad6d728` | Budgets in episodes, 5 seeds by default, 8 clusters for the ring | Same data for every algorithm, more reliable spread, a ring different from `full` |
 | 2026-12-09 | `ad6d728` | Cache of the Pyomo reference; 2 CPUs per Ray instance | Faster evaluations; Ray was starting one idle process per core for every run |
+| 2026-12-22 | - | `cluster_done` replaced by `mask_inactive_agents` of RL4CC, extended to the modes without a mixer | One option and one implementation of the masks; same results |
 
 **Do not mix runs made before and after `448e7be`.** The observation size and the default `done` handling are different, so old checkpoints do not fit the new networks. The run name does not show it: a default VDN run is called `vdn_n4_seed28` in both cases.
 

@@ -521,7 +521,7 @@ python -m MultiCluster --sharing mixer --mixer vdn   # one run
 
 ### Clusters that finish early
 
-The episode continues until every cluster has finished its workflow. A cluster that finishes earlier stays in the episode with a frozen observation and zero reward. With `cluster_done` (on by default, `--no-cluster-done` disables it):
+The episode continues until every cluster has finished its workflow. A cluster that finishes earlier stays in the episode with a frozen observation and zero reward. With `mask_inactive_agents` (on by default, `--no-mask-inactive-agents` disables it; it was called `cluster_done` before):
 
 - the cluster's last step is treated as terminal, so no future value is added to its target;
 - the idle steps after it are left out of learning. With VDN/QMIX the finished cluster enters the mixer with Q = 0, so it does not disturb the clusters that are still active.

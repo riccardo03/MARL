@@ -7,7 +7,12 @@ Pairs compared, per cluster environment (runs of run_rl4cc.sh):
   - gossip:    rl4cc-gossip<K>_n8 vs  average-ring<K>_n8  (RL4CC native
                gossip, one random neighbour, vs the deterministic ring);
   - gossip-average: rl4cc-gossip<K>-m2-avg_n8 vs average-ring<K>_n8 (each
-               cluster and two random neighbours, vs the ring).
+               cluster and two random neighbours, vs the ring);
+  - gossip-ring: rl4cc-gossip<K>-ring-m2_n8 vs average-ring<K>_n8 (RL4CC
+               gossip on the ring, overwrite: the mean of the two adjacent
+               clusters, without the cluster's own model, vs the ring);
+  - gossip-ring-average: rl4cc-gossip<K>-ring-m2-avg_n8 vs average-ring<K>_n8
+               (each cluster and both adjacent clusters: the same protocol).
 
 Endpoints, one value per run:
   - eval:  evaluation min-accuracy on the test set (a violated workflow
@@ -31,6 +36,7 @@ train endpoint does not depend on when the evaluation happens.
 Usage (from the repository root):
     python -m MultiClusterRL4CC.compare
     python -m MultiClusterRL4CC.compare --tag tuned --margin 0.02
+    python -m MultiClusterRL4CC.compare --tag tuned --reference-root OUTPUT
 Output: <root>/MultiClusterRL4CC/comparison[_<tag>]/ (equivalence.csv,
 equivalence.md, curves_<cluster_env>.png)
 """
@@ -59,10 +65,17 @@ PAIRS = {
     "gossip-average": ("average-ring", "rl4cc-gossip-avg",
                        "gossip: RL4CC merge_strategy=average vs "
                        "MultiClusterQ average-ring"),
+    "gossip-ring": ("average-ring", "rl4cc-gossip-ring",
+                    "gossip: RL4CC ring overwrite vs "
+                    "MultiClusterQ average-ring"),
+    "gossip-ring-average": ("average-ring", "rl4cc-gossip-ring-avg",
+                            "gossip: RL4CC ring merge_strategy=average vs "
+                            "MultiClusterQ average-ring"),
 }
 RUN_PATTERN = re.compile(
     r"^(?P<mode>average-full|average-ring|rl4cc-fed|rl4cc-gossip)"
-    r"(?P<interval>\d+)(?P<variant>(?:-m\d+)?(?:-avg)?)(?P<tag>(?:-[a-z]+)?)"
+    r"(?P<interval>\d+)(?P<variant>(?:-ring)?(?:-m\d+)?(?:-avg)?)"
+    r"(?P<tag>(?:-[a-z]+)?)"
     r"_n(?P<clusters>\d+)_seed(?P<seed>\d+)$"
 )
 PACKAGE_OF = {
@@ -70,6 +83,9 @@ PACKAGE_OF = {
     "rl4cc-fed": "MultiClusterRL4CC", "rl4cc-gossip": "MultiClusterRL4CC",
     # rl4cc-gossip runs with --merge-strategy average
     "rl4cc-gossip-avg": "MultiClusterRL4CC",
+    # rl4cc-gossip runs with --neighborhood ring (and --merge-strategy average)
+    "rl4cc-gossip-ring": "MultiClusterRL4CC",
+    "rl4cc-gossip-ring-avg": "MultiClusterRL4CC",
 }
 TRAIN_COLUMN = "custom_metrics/train_min_accuracy_mean"
 ALPHA = 0.05
@@ -86,8 +102,9 @@ def find_runs(root: str, cluster_env: str, mode: str, tag: str) -> dict:
         match = RUN_PATTERN.match(os.path.basename(run_dir))
         if not match:
             continue
+        ring = "-ring" if match["variant"].startswith("-ring") else ""
         average = "-avg" if match["variant"].endswith("-avg") else ""
-        if match["mode"] + average != mode:
+        if match["mode"] + ring + average != mode:
             continue
         if match["tag"] != (f"-{tag}" if tag else ""):
             continue
@@ -193,7 +210,8 @@ def verdict(test: dict) -> str:
 def compare_pair(args, cluster_env: str, protocol: str):
     ref_mode, rl4cc_mode, label = PAIRS[protocol]
     ref_name, ref_runs = single_series(
-        find_runs(args.root, cluster_env, ref_mode, args.tag), ref_mode)
+        find_runs(args.reference_root or args.root, cluster_env, ref_mode,
+                  args.tag), ref_mode)
     rl4cc_name, rl4cc_runs = single_series(
         find_runs(args.root, cluster_env, rl4cc_mode, args.tag), rl4cc_mode)
     seeds = sorted(set(ref_runs) & set(rl4cc_runs))
@@ -356,6 +374,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--root", default="OUTPUT_RL4CC",
                         help="output root of run_rl4cc.sh")
+    parser.add_argument("--reference-root", default=None,
+                        help="output root of the MultiClusterQ runs "
+                             "(default: --root), e.g. OUTPUT for the runs "
+                             "of the final training")
     parser.add_argument("--cluster-env", nargs="+", default=CLUSTER_ENVS)
     parser.add_argument("--tag", default=None,
                         help="e.g. tuned: runs trained with --best-hparams")
