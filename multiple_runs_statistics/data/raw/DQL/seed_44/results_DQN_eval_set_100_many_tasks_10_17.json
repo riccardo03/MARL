@@ -1,0 +1,1002 @@
+[
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 0,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6023296505267122,
+        "strict_accuracy": 0.6023296505267122,
+        "pyomo_accuracy": 0.7694319074849858
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 1,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6760837659310428,
+        "strict_accuracy": 0.6760837659310428,
+        "pyomo_accuracy": 0.8540924574281106
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 2,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.579619945404652,
+        "strict_accuracy": 0.579619945404652,
+        "pyomo_accuracy": 0.6557800432207244
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 3,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6888836216063667,
+        "strict_accuracy": 0.6888836216063667,
+        "pyomo_accuracy": 0.888
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 4,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6314682591709354,
+        "strict_accuracy": 0.6314682591709354,
+        "pyomo_accuracy": 0.7555510184325008
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 5,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7240417729854469,
+        "strict_accuracy": 0.7240417729854469,
+        "pyomo_accuracy": 0.8146480724879465
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 6,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.755294657313284,
+        "strict_accuracy": 0.755294657313284,
+        "pyomo_accuracy": 0.852
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 7,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.876
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 8,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.7173251657622846,
+        "strict_accuracy": 0.7173251657622846,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 9,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5913098137220828,
+        "strict_accuracy": 0.5913098137220828,
+        "pyomo_accuracy": 0.7319451912937796
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 10,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.846,
+        "strict_accuracy": 0.846,
+        "pyomo_accuracy": 0.8970000000000008
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 11,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.6375764434427029,
+        "strict_accuracy": 0.6375764434427029,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 12,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8940000000000003
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 13,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6278925686204155,
+        "strict_accuracy": 0.6278925686204155,
+        "pyomo_accuracy": 0.7727167603851383
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 14,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5716791812637904,
+        "strict_accuracy": 0.5716791812637904,
+        "pyomo_accuracy": 0.6697337580631716
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 15,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.846,
+        "strict_accuracy": 0.846,
+        "pyomo_accuracy": 0.8850000000000033
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 16,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.8018907321607591,
+        "strict_accuracy": 0.8018907321607591,
+        "pyomo_accuracy": 0.9119999999999999
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 17,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7056497225146579,
+        "strict_accuracy": 0.7056497225146579,
+        "pyomo_accuracy": 0.858
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 18,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.894
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 19,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.682194843808359,
+        "strict_accuracy": 0.682194843808359,
+        "pyomo_accuracy": 0.8780423032418263
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 20,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7191903821201688,
+        "strict_accuracy": 0.7191903821201688,
+        "pyomo_accuracy": 0.8293425115899951
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 21,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5389730253684355,
+        "strict_accuracy": 0.5389730253684355,
+        "pyomo_accuracy": 0.668025554757009
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 22,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8670000000000002
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 23,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5811240483693253,
+        "strict_accuracy": 0.5811240483693253,
+        "pyomo_accuracy": 0.742075775498248
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 24,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5391927346323268,
+        "strict_accuracy": 0.5391927346323268,
+        "pyomo_accuracy": 0.6737814179606458
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 25,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6647229177925658,
+        "strict_accuracy": 0.6647229177925658,
+        "pyomo_accuracy": 0.8668372749285478
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 26,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.5682248369908096,
+        "strict_accuracy": 0.5682248369908096,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 27,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6300378213327822,
+        "strict_accuracy": 0.6300378213327822,
+        "pyomo_accuracy": 0.7266288131758215
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 28,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8910000000000006
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 29,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6512243841280339,
+        "strict_accuracy": 0.6512243841280339,
+        "pyomo_accuracy": 0.8164760042694598
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 30,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7677899035373887,
+        "strict_accuracy": 0.7677899035373887,
+        "pyomo_accuracy": 0.891
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 31,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7400151765040042,
+        "strict_accuracy": 0.7400151765040042,
+        "pyomo_accuracy": 0.8940000000000002
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 32,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6252624097565026,
+        "strict_accuracy": 0.6252624097565026,
+        "pyomo_accuracy": 0.7859528336763858
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 33,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 34,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.891
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 35,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5517957453526761,
+        "strict_accuracy": 0.5517957453526761,
+        "pyomo_accuracy": 0.6938262770140744
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 36,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8940000000000002
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 37,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.559521687689722,
+        "strict_accuracy": 0.559521687689722,
+        "pyomo_accuracy": 0.6818561500104071
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 38,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7615892432534095,
+        "strict_accuracy": 0.7615892432534095,
+        "pyomo_accuracy": 0.8910000000000002
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 39,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8820000000000003
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 40,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7566116669522024,
+        "strict_accuracy": 0.7566116669522024,
+        "pyomo_accuracy": 0.855
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 41,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.7983248399060938,
+        "strict_accuracy": 0.7983248399060938,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 42,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8970000000000086
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 43,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5294756699232721,
+        "strict_accuracy": 0.5294756699232721,
+        "pyomo_accuracy": 0.6665864448017521
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 44,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.6928606337759156,
+        "strict_accuracy": 0.6928606337759156,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 45,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6314492378388108,
+        "strict_accuracy": 0.6314492378388108,
+        "pyomo_accuracy": 0.8167509857422437
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 46,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5361528855876664,
+        "strict_accuracy": 0.5361528855876664,
+        "pyomo_accuracy": 0.6739378542366272
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 47,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6121399407234889,
+        "strict_accuracy": 0.6121399407234889,
+        "pyomo_accuracy": 0.711050941987556
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 48,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6007007629983662,
+        "strict_accuracy": 0.6007007629983662,
+        "pyomo_accuracy": 0.6821492222163801
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 49,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6025388995001835,
+        "strict_accuracy": 0.6025388995001835,
+        "pyomo_accuracy": 0.6581018558236803
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 50,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6027574706346723,
+        "strict_accuracy": 0.6027574706346723,
+        "pyomo_accuracy": 0.697305300553075
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 51,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7109309173219251,
+        "strict_accuracy": 0.7109309173219251,
+        "pyomo_accuracy": 0.7587436212875607
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 52,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.846,
+        "strict_accuracy": 0.846,
+        "pyomo_accuracy": 0.894
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 53,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6726156721979585,
+        "strict_accuracy": 0.6726156721979585,
+        "pyomo_accuracy": 0.852
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 54,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.6273651712849655,
+        "strict_accuracy": 0.6273651712849655,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 55,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.894
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 56,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.87
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 57,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.846,
+        "strict_accuracy": 0.846,
+        "pyomo_accuracy": 0.885
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 58,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6746432589959873,
+        "strict_accuracy": 0.6746432589959873,
+        "pyomo_accuracy": 0.879
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 59,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5289991123568372,
+        "strict_accuracy": 0.5289991123568372,
+        "pyomo_accuracy": 0.6661080504603408
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 60,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6516850070967685,
+        "strict_accuracy": 0.6516850070967685,
+        "pyomo_accuracy": 0.7162092991034584
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 61,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6431935119802016,
+        "strict_accuracy": 0.6431935119802016,
+        "pyomo_accuracy": 0.8278226671725233
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 62,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.8354248250354335,
+        "strict_accuracy": 0.8354248250354335,
+        "pyomo_accuracy": 0.9059999999999999
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 63,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5534451469556024,
+        "strict_accuracy": 0.5534451469556024,
+        "pyomo_accuracy": 0.6443966030189351
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 64,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5808359545450962,
+        "strict_accuracy": 0.5808359545450962,
+        "pyomo_accuracy": 0.7044849113309166
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 65,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6035398290563291,
+        "strict_accuracy": 0.6035398290563291,
+        "pyomo_accuracy": 0.7655052093897927
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 66,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6967717310107032,
+        "strict_accuracy": 0.6967717310107032,
+        "pyomo_accuracy": 0.849
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 67,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6573708202463406,
+        "strict_accuracy": 0.6573708202463406,
+        "pyomo_accuracy": 0.7763228061386791
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 68,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6247330066890273,
+        "strict_accuracy": 0.6247330066890273,
+        "pyomo_accuracy": 0.7873199507537749
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 69,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.891
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 70,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6115408116136994,
+        "strict_accuracy": 0.6115408116136994,
+        "pyomo_accuracy": 0.7071047891442805
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 71,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6031359421531727,
+        "strict_accuracy": 0.6031359421531727,
+        "pyomo_accuracy": 0.772011623753819
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 72,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5151828268909108,
+        "strict_accuracy": 0.5151828268909108,
+        "pyomo_accuracy": 0.6497192770350876
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 73,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.5489607027586578,
+        "strict_accuracy": 0.5489607027586578,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 74,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7865942908527872,
+        "strict_accuracy": 0.7865942908527872,
+        "pyomo_accuracy": 0.897
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 75,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5446626840760296,
+        "strict_accuracy": 0.5446626840760296,
+        "pyomo_accuracy": 0.6389063248779129
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 76,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5948752074268437,
+        "strict_accuracy": 0.5948752074268437,
+        "pyomo_accuracy": 0.7179527384635965
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 77,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7098883239605318,
+        "strict_accuracy": 0.7098883239605318,
+        "pyomo_accuracy": 0.891
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 78,
+        "rl_violation": false,
+        "pyomo_violation": true,
+        "rl_accuracy": 0.5519120509622009,
+        "strict_accuracy": 0.5519120509622009,
+        "pyomo_accuracy": 0.0
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 79,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7426379375076292,
+        "strict_accuracy": 0.7426379375076292,
+        "pyomo_accuracy": 0.9060000000000108
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 80,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8940000000000001
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 81,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6568047417340693,
+        "strict_accuracy": 0.6568047417340693,
+        "pyomo_accuracy": 0.8089918544681594
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 82,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.849,
+        "strict_accuracy": 0.849,
+        "pyomo_accuracy": 0.906000000000084
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 83,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.891000000000002
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 84,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5658064320102852,
+        "strict_accuracy": 0.5658064320102852,
+        "pyomo_accuracy": 0.7004012808660162
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 85,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8970000000000001
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 86,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6184362686036577,
+        "strict_accuracy": 0.6184362686036577,
+        "pyomo_accuracy": 0.8072025911879989
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 87,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5797460734381721,
+        "strict_accuracy": 0.5797460734381721,
+        "pyomo_accuracy": 0.7322712818017652
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 88,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5735940340739932,
+        "strict_accuracy": 0.5735940340739932,
+        "pyomo_accuracy": 0.6577548182548009
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 89,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7466292668404162,
+        "strict_accuracy": 0.7466292668404162,
+        "pyomo_accuracy": 0.849
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 90,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.843,
+        "strict_accuracy": 0.843,
+        "pyomo_accuracy": 0.8910000000000003
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 91,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5510412030390837,
+        "strict_accuracy": 0.5510412030390837,
+        "pyomo_accuracy": 0.7055527270169915
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 92,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5663242714806365,
+        "strict_accuracy": 0.5663242714806365,
+        "pyomo_accuracy": 0.7070369109182368
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 93,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6023568588257091,
+        "strict_accuracy": 0.6023568588257091,
+        "pyomo_accuracy": 0.7894313859804353
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 94,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.821450368033569,
+        "strict_accuracy": 0.821450368033569,
+        "pyomo_accuracy": 0.888
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 95,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6423342477766828,
+        "strict_accuracy": 0.6423342477766828,
+        "pyomo_accuracy": 0.7635797313141
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 96,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5681615008175827,
+        "strict_accuracy": 0.5681615008175827,
+        "pyomo_accuracy": 0.7194163996072633
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 97,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.7770554143785076,
+        "strict_accuracy": 0.7770554143785076,
+        "pyomo_accuracy": 0.909000000000004
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 98,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.6973498012055891,
+        "strict_accuracy": 0.6973498012055891,
+        "pyomo_accuracy": 0.8970000000000005
+    },
+    {
+        "algorithm": "DQN",
+        "dataset": "eval_set_100_many_tasks_10_17",
+        "episode_id": 99,
+        "rl_violation": false,
+        "pyomo_violation": false,
+        "rl_accuracy": 0.5987143341962878,
+        "strict_accuracy": 0.5987143341962878,
+        "pyomo_accuracy": 0.7408784559611018
+    }
+]

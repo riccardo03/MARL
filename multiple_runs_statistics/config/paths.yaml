@@ -1,0 +1,15 @@
+# Parent of this folder on whatever machine you unpack (Mac or server).
+# "auto" = directory that contains multiple_runs_statistics/
+thesis_run_folders: auto
+methods:
+  A1:
+    project: RL_AGENTIC_JAN_A1_multiseed
+    mode: leader_A1
+  MAJ:
+    project: RL_AGENTIC_JAN_MAJ_multiseed
+    mode: majority
+  DQL:
+    project: RL_AGENTIC_JAN_DQL_multiseed
+    mode: single_agent
+runs_subdir: runs
+raw_eval_subdir: data/raw

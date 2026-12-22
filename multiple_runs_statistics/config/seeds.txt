@@ -1,0 +1,8 @@
+# Seeds used for *new* training (run_all_seeds.sh / run_dql_seeds.py).
+# Original single-run (seed 28) is registered separately via:
+#   python scripts/register_existing_big3.py --methods MAJ DQL
+# and then included by collect_seed_metrics.py as a 5th replicate.
+42
+43
+44
+45

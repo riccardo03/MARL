@@ -1,0 +1,59 @@
+{
+  "n_rows_bucket": 42,
+  "n_rows_seed": 14,
+  "seeds_per_method": {
+    "A1": 4,
+    "DQL": 5,
+    "MAJ": 5
+  },
+  "omnibus": {
+    "mean_rl_accuracy": {
+      "metric": "mean_rl_accuracy",
+      "n_seeds": {
+        "A1": 4,
+        "DQL": 5,
+        "MAJ": 5
+      },
+      "methods": [
+        "A1",
+        "DQL",
+        "MAJ"
+      ],
+      "unit": "seed",
+      "test": "anova",
+      "table": "/Users/janbartolini/Desktop/THESIS_RUN_FOLDERS/multiple_runs_statistics/results/anova_mean_rl_accuracy.csv"
+    },
+    "mean_strict_accuracy": {
+      "metric": "mean_strict_accuracy",
+      "n_seeds": {
+        "A1": 4,
+        "DQL": 5,
+        "MAJ": 5
+      },
+      "methods": [
+        "A1",
+        "DQL",
+        "MAJ"
+      ],
+      "unit": "seed",
+      "test": "anova",
+      "table": "/Users/janbartolini/Desktop/THESIS_RUN_FOLDERS/multiple_runs_statistics/results/anova_mean_strict_accuracy.csv"
+    },
+    "violation_rate": {
+      "metric": "violation_rate",
+      "n_seeds": {
+        "A1": 4,
+        "DQL": 5,
+        "MAJ": 5
+      },
+      "methods": [
+        "A1",
+        "DQL",
+        "MAJ"
+      ],
+      "unit": "seed",
+      "test": "anova",
+      "table": "/Users/janbartolini/Desktop/THESIS_RUN_FOLDERS/multiple_runs_statistics/results/anova_violation_rate.csv"
+    }
+  }
+}
